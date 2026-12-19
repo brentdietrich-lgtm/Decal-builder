@@ -34,6 +34,16 @@
 
     <div class="layout">
       <aside class="panel">
+        <div class="block" id="era-block">
+          <label class="field">
+            <span>Era</span>
+            <select id="era">
+              <option value="tos">Original Series (TOS)</option>
+              <option value="tng">Next Generation (TNG)</option>
+            </select>
+          </label>
+        </div>
+
         <div class="tabs" role="tablist" aria-label="Sheet tools">
           <button type="button" role="tab" id="tab-ships" aria-controls="panel-ships" aria-selected="true">Ships</button>
           <button type="button" role="tab" id="tab-images" aria-controls="panel-images" aria-selected="false">Images</button>
@@ -152,13 +162,6 @@
 
           <div class="block">
             <h2>Lettering</h2>
-            <label class="field">
-              <span>Era</span>
-              <select id="era">
-                <option value="tos">Original Series (TOS)</option>
-                <option value="tng">Next Generation (TNG)</option>
-              </select>
-            </label>
             <label class="field">
               <span>Ship name</span>
               <select id="name-font"></select>
