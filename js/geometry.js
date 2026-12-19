@@ -677,7 +677,7 @@
     return missing;
   }
 
-  var TNG_BLUE = "#3a4096";
+  var TNG_BLUE = "#141414"; // black fill (standard Black ink) with the red outline
   var TNG_OUTLINE = "#c5413c";
 
   // Red outline drawn behind the fill: a same-shape copy with a stroke, then the fill.
@@ -706,7 +706,7 @@
     var curve = RATIOS.curves[curveKey];
     var ink = inkHex(ship);
     var era = (fontOrFonts && fontOrFonts.era) || ship.era || "tos";
-    // TNG default look: saucer name and saucer registries in Starfleet blue
+    // TNG default look: saucer name and saucer registries in black
     // with a red outline. Choosing another ink swatch overrides it.
     var tngStyle = era === "tng" && (!ship.ink || ship.ink === "black");
     var saucerInk = tngStyle ? TNG_BLUE : ink;
