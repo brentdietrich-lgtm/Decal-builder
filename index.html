@@ -115,9 +115,6 @@
             <p class="hint" id="class-note"></p>
 
             <div class="field"><span>Ink</span><div id="ink-swatches" class="swatches"></div></div>
-            <label class="field" id="ink-hex-field" hidden><span>Custom ink hex</span>
-              <input id="ink-hex" type="text" value="#141414" spellcheck="false">
-            </label>
             <div class="field"><span>Accent stripe</span><div id="stripe-swatches" class="swatches"></div></div>
 
             <div class="checks">
@@ -205,18 +202,6 @@
             <div id="preset-grid" class="preset-grid"></div>
             <div class="row-actions" style="margin-top:8px">
               <button type="button" class="ghost" id="sheet-landscape" aria-pressed="false">Landscape</button>
-            </div>
-            <div id="custom-sheet-fields" hidden>
-              <div class="grid-2">
-                <label class="field"><span>Width</span><input id="custom-w" type="number" min="0.1" step="0.1" value="8"></label>
-                <label class="field"><span>Height</span><input id="custom-h" type="number" min="0.1" step="0.1" value="11"></label>
-              </div>
-              <label class="field"><span>Unit</span>
-                <select id="custom-sheet-unit">
-                  <option value="in">inches</option>
-                  <option value="mm">millimeters</option>
-                </select>
-              </label>
             </div>
             <p class="hint" id="sheet-note"></p>
             <p class="hint">The full sheet maximum is 8×11 in. Custom sizes larger than that are reduced so the long side stays at most 11 in and the short side at most 8 in. Letter stays available as its own preset.</p>

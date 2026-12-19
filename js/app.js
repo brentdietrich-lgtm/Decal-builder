@@ -189,8 +189,10 @@
       var data = JSON.parse(raw);
       if (!data || !Array.isArray(data.ships)) return false;
       state.ships = data.ships;
+      data.ships.forEach(function (sh) { if (sh && sh.ink === "custom") sh.ink = "black"; });
       state.selectedId = data.selectedId;
       state.presetId = data.presetId || state.presetId;
+      if (state.presetId === "custom") state.presetId = "4x6";
       state.landscape = !!data.landscape;
       state.customW = num(data.customW, state.customW);
       state.customH = num(data.customH, state.customH);
@@ -324,11 +326,11 @@
     setVal("custom-nacelles", ship.customNacelles);
     setVal("curve-mode", ship.curve || "hull");
     setVal("artwork-scale", ship.artwork);
-    setVal("ink-hex", ship.inkHex || "#141414");
+    if ($("ink-hex")) setVal("ink-hex", ship.inkHex || "#141414");
     $("artwork-readout").textContent = Math.round(ship.artwork) + "%";
     $("custom-scale-field").hidden = ship.scaleId !== "custom";
     $("custom-size-fields").hidden = ship.classId !== "custom";
-    $("ink-hex-field").hidden = ship.ink !== "custom";
+    if ($("ink-hex-field")) $("ink-hex-field").hidden = ship.ink !== "custom";
     $("mark-top").checked = !!ship.marks.top;
     $("mark-bottom").checked = !!ship.marks.bottom;
     $("mark-nacelles").checked = !!ship.marks.nacelles;
@@ -342,7 +344,7 @@
     $("class-note").textContent = (cls.note ? cls.note + ". " : "") +
       real.toFixed(real >= 10 ? 1 : 3) + " m saucer at 1/" + Math.round(scale) +
       " prints at " + Geo.fmtBoth(real * 1000 / scale) + ".";
-    paintSwatches("ink-swatches", Geo.INKS, ship.ink);
+    paintSwatches("ink-swatches", Geo.INKS.filter(function (ink) { return ink.id !== "custom"; }), ship.ink);
     paintSwatches("stripe-swatches", Geo.STRIPES, ship.stripe);
   }
 
@@ -450,7 +452,7 @@
   function renderSheetControls() {
     var sheet = state.sheet || Geo.resolveSheet(sheetSpec());
     var grid = $("preset-grid");
-    grid.innerHTML = Geo.PRESETS.map(function (preset) {
+    grid.innerHTML = Geo.PRESETS.filter(function (preset) { return preset.id !== "custom"; }).map(function (preset) {
       var on = preset.id === state.presetId;
       var extra = preset.max ? " max" : "";
       var sub = preset.wIn ? preset.wIn + " × " + preset.hIn + " in" : (preset.wMm ? preset.wMm + " × " + preset.hMm + " mm" : "Up to 8 × 11 in");
@@ -458,7 +460,7 @@
         esc(preset.name) + "<small>" + esc(sub) + "</small></button>";
     }).join("");
     $("sheet-landscape").setAttribute("aria-pressed", state.landscape ? "true" : "false");
-    $("custom-sheet-fields").hidden = state.presetId !== "custom";
+    if ($("custom-sheet-fields")) $("custom-sheet-fields").hidden = state.presetId !== "custom";
     setVal("custom-w", state.customW);
     setVal("custom-h", state.customH);
     setVal("custom-sheet-unit", state.customUnit);
@@ -680,7 +682,7 @@
     ship.customNacelles = Number($("custom-nacelles").value) === 1 ? 1 : 2;
     ship.curve = $("curve-mode").value;
     ship.artwork = num($("artwork-scale").value, ship.artwork);
-    ship.inkHex = $("ink-hex").value;
+    if ($("ink-hex")) ship.inkHex = $("ink-hex").value;
     ship.marks.top = $("mark-top").checked;
     ship.marks.bottom = $("mark-bottom").checked;
     ship.marks.nacelles = $("mark-nacelles").checked;
@@ -1079,6 +1081,7 @@
     });
 
     ["ship-name", "ship-registry", "ship-class", "ship-scale", "custom-scale", "custom-diameter", "custom-unit", "custom-nacelles", "curve-mode", "artwork-scale", "ink-hex"].forEach(function (id) {
+      if (!$(id)) return;
       $(id).addEventListener("input", function () { readShipFromForm(); rebuild(); });
       $(id).addEventListener("change", function () { readShipFromForm(); rebuild(); });
     });
@@ -1166,6 +1169,7 @@
       rebuild();
     });
     ["custom-w", "custom-h", "custom-sheet-unit", "cut-margin", "sheet-margin", "opt-bleed"].forEach(function (id) {
+      if (!$(id)) return;
       $(id).addEventListener("input", readSheet);
       $(id).addEventListener("change", readSheet);
     });
@@ -1279,9 +1283,9 @@
   }
 
   function readSheet() {
-    state.customW = num($("custom-w").value, state.customW);
-    state.customH = num($("custom-h").value, state.customH);
-    state.customUnit = $("custom-sheet-unit").value === "mm" ? "mm" : "in";
+    if ($("custom-w")) state.customW = num($("custom-w").value, state.customW);
+    if ($("custom-h")) state.customH = num($("custom-h").value, state.customH);
+    if ($("custom-sheet-unit")) state.customUnit = $("custom-sheet-unit").value === "mm" ? "mm" : "in";
     state.cut = Math.max(0, num($("cut-margin").value, state.cut));
     state.sheetMargin = Math.max(0, num($("sheet-margin").value, state.sheetMargin));
     state.bleed = Math.max(0, num($("opt-bleed").value, state.bleed));
