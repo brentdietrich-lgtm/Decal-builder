@@ -529,18 +529,6 @@
     return p.cmds;
   }
 
-  // Tail segment that narrows evenly from the full stripe thickness at x0
-  // (edges slanted by shearL) to a fine point on the centre line at xTip.
-  function taperSeg(x0, xTip, top, bot, shearL) {
-    var mid = (top + bot) / 2;
-    var p = new Path();
-    p.m(x0 + shearL, top);
-    p.l(xTip, mid);
-    p.l(x0, bot);
-    p.z();
-    return p.cmds;
-  }
-
   function buildPennant(opts) {
     var t = Math.max(opts.thickness, 0.15);
     var cap = opts.cap || t;
@@ -566,6 +554,25 @@
     }
     var body0 = tipW + notch;
     var body1 = length;
+    // Pennant narrows evenly from full thickness at the front of the body to
+    // about 1/3 of that thickness at the aft end (Brent's reference sheet).
+    var aftFrac = 1 / 3;
+    function halfAt(x) {
+      var f = (x - body0) / Math.max(0.01, body1 - body0);
+      f = Math.max(0, Math.min(1, f));
+      return (t / 2) * (1 - (1 - aftFrac) * f);
+    }
+    // Segment from x0 to x1. slantL / slantR shift the top edge right, keeping
+    // the forward bevel angle; the aft end is cut square.
+    function taperPoly(x0, x1, slantL, slantR) {
+      var p = new Path();
+      p.m(x0 + slantL, cy - halfAt(x0));
+      p.l(x1 + slantR, cy - halfAt(x1));
+      p.l(x1, cy + halfAt(x1));
+      p.l(x0, cy + halfAt(x0));
+      p.z();
+      return p.cmds;
+    }
     if (ink && !ink.empty) {
       var pad = Math.max(t * 0.34, 0.08);
       var inkW = Math.max(0.2, ink.maxX - ink.minX);
@@ -573,13 +580,13 @@
       var room = Math.max(0.2, body1 - body0);
       var gapL = body0 + Math.max(0, (room - gapW) / 2);
       var gapR = Math.min(body1, gapL + gapW);
-      if (gapL - body0 > 0.12) paths.push({ cmds: barSeg(body0, gapL, top, bot, shear, 0), fill: opts.stripe });
-      if (body1 - gapR > 0.12) paths.push({ cmds: taperSeg(gapR, body1, top, bot, 0), fill: opts.stripe });
+      if (gapL - body0 > 0.12) paths.push({ cmds: taperPoly(body0, gapL, shear, 0), fill: opts.stripe });
+      if (body1 - gapR > 0.12) paths.push({ cmds: taperPoly(gapR, body1, 0, 0), fill: opts.stripe });
       var textX = gapL + Math.max(0, (gapR - gapL - inkW) / 2) - ink.minX;
       var baseline = cy + cap / 2;
       paths.push({ cmds: translateCmds(textCmds, textX, baseline), fill: opts.ink });
     } else {
-      paths.push({ cmds: taperSeg(body0, body1, top, bot, shear), fill: opts.stripe });
+      paths.push({ cmds: taperPoly(body0, body1, shear, 0), fill: opts.stripe });
     }
     var ccx = tipW + notch * 0.5 + shear * 0.42;
     var cres = crescentCmds(ccx, cy, cresR, cresR * 0.58, -Math.PI / 2 - 1.15, -Math.PI / 2 + 1.15);
