@@ -14,12 +14,13 @@
     { id: "custom", name: "Custom", saucerM: null, nacelles: null, note: "Type the real saucer diameter" }
   ];
 
+  var MIN_SCALE_N = 1400;
+
   var SCALES = [
     { id: "3800", n: 3800 },
     { id: "4000", n: 4000 },
     { id: "2500", n: 2500 },
     { id: "1400", n: 1400 },
-    { id: "1000", n: 1000 },
     { id: "custom", n: null }
   ];
 
@@ -118,12 +119,15 @@
   }
 
   function scaleOf(ship) {
+    // Largest allowed scale is 1/1400 (Brent): smaller denominators clamp up.
     if (ship.scaleId === "custom") {
       var n = Number(ship.customScale);
       if (!isFinite(n) || n < 1) n = 3800;
-      return n;
+      return Math.max(MIN_SCALE_N, n);
     }
     for (var i = 0; i < SCALES.length; i++) if (SCALES[i].id === ship.scaleId && SCALES[i].n) return SCALES[i].n;
+    var legacy = Number(ship.scaleId);
+    if (isFinite(legacy) && legacy > 0) return Math.max(MIN_SCALE_N, legacy);
     return 3800;
   }
 
@@ -1030,6 +1034,7 @@
     CALIB_RESERVE: 10.5,
     CLASSES: CLASSES,
     SCALES: SCALES,
+    MIN_SCALE_N: MIN_SCALE_N,
     PRESETS: PRESETS,
     INKS: INKS,
     STRIPES: STRIPES,

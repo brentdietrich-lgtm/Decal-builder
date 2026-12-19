@@ -93,6 +93,7 @@ function validateOrder(body) {
     var ship = ships[i] || {};
     var scale = oneLine(ship.scale, 20);
     if (!/^1\/[0-9]{2,6}$/.test(scale) && !/^[0-9]{1,3}(\.[0-9])? mm$/.test(scale)) return { error: "A ship scale could not be read." };
+    if (/^1\/[0-9]+$/.test(scale) && Number(scale.slice(2)) < 1400) return { error: "Scales larger than 1/1400 are not available." };
     cleanShips.push({
       name: oneLine(ship.name, 80) || "(unnamed)",
       registry: oneLine(ship.registry, 80) || "(no registry)",
@@ -105,6 +106,7 @@ function validateOrder(body) {
   if (cleanShips.length) {
     if (era !== "Original Series (TOS)" && era !== "Next Generation (TNG)" && era !== "Klingon") return { error: "The era could not be read." };
     if (scaleLine !== "varies by ship" && !/^1\/[0-9]{2,6}$/.test(scaleLine) && !/^[0-9]{1,3}(\.[0-9])? mm$/.test(scaleLine)) return { error: "The scale could not be read." };
+    if (/^1\/[0-9]+$/.test(scaleLine) && Number(scaleLine.slice(2)) < 1400) return { error: "Scales larger than 1/1400 are not available." };
   } else {
     era = "";
     scaleLine = "";

@@ -270,6 +270,15 @@
       state.nameFontId = knownFontId(data.nameFontId) ? data.nameFontId : pair.name;
       state.registryFontId = knownFontId(data.registryFontId) ? data.registryFontId : pair.registry;
       state.ships.forEach(function (ship) {
+        if (!ship) return;
+        // Scales larger than 1/1400 are no longer offered; move old saved ships to 1/1400.
+        var cs = Number(ship.customScale);
+        if (isFinite(cs) && cs > 0 && cs < Geo.MIN_SCALE_N) ship.customScale = Geo.MIN_SCALE_N;
+        var preset = String(ship.scaleId);
+        if (preset !== "custom" && /^[0-9]+$/.test(preset) && Number(preset) < Geo.MIN_SCALE_N) ship.scaleId = "1400";
+        else if (preset !== "custom" && !Geo.SCALES.some(function (s) { return s.id === preset; })) ship.scaleId = "3800";
+      });
+      state.ships.forEach(function (ship) {
         var known = false;
         for (var i = 0; i < Geo.CLASSES.length; i++) if (Geo.CLASSES[i].id === ship.classId) known = true;
         if (!known) ship.classId = "constitution";
@@ -783,6 +792,8 @@
     }).join("");
   }
 
+  var scaleCommitted = false;
+
   function readShipFromForm() {
     var ship = selectedShip();
     if (!ship) return;
@@ -798,6 +809,11 @@
     ship.classId = $("ship-class").value;
     ship.scaleId = $("ship-scale").value;
     ship.customScale = Math.max(1, num($("custom-scale").value, ship.customScale));
+    // Largest allowed scale is 1/1400; clamp once the field is committed (blur / Enter).
+    if (scaleCommitted && ship.customScale < Geo.MIN_SCALE_N) {
+      ship.customScale = Geo.MIN_SCALE_N;
+      $("custom-scale").value = String(Geo.MIN_SCALE_N);
+    }
     ship.customDiameter = Math.max(0.01, num($("custom-diameter").value, ship.customDiameter));
     ship.customUnit = $("custom-unit").value;
     ship.customNacelles = Number($("custom-nacelles").value) === 1 ? 1 : 2;
@@ -1219,6 +1235,7 @@
       rebuild();
     });
 
+    $("custom-scale").addEventListener("change", function () { scaleCommitted = true; readShipFromForm(); scaleCommitted = false; rebuild(); });
     ["ship-name", "ship-registry", "ship-class", "ship-scale", "custom-scale", "custom-diameter", "custom-unit", "custom-nacelles", "curve-mode", "artwork-scale", "ink-hex", "klingon-height", "klingon-copies", "klingon-orientation"].forEach(function (id) {
       if (!$(id)) return;
       $(id).addEventListener("input", function () { readShipFromForm(); rebuild(); });
