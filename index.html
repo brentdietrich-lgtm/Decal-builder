@@ -70,7 +70,6 @@
             <label class="field" id="fed-registry-field"><span>Registry</span>
               <input id="ship-registry" type="text" autocomplete="off" spellcheck="false" value="">
             </label>
-            <p class="hint" id="fed-caps-hint">Names and registries print in capitals. U.S.S.ATLANTIS and NCC - 72507 keep their punctuation.</p>
             <div class="grid-2" id="fed-class-scale">
               <label class="field"><span>Class</span>
                 <select id="ship-class">
@@ -111,7 +110,6 @@
                   <option value="1">Single nacelle</option>
                 </select>
               </label>
-              <p class="hint">Real ship diameter, not the model. 144.4 m prints at 38.00 mm in 1/3800. The model size is that diameter divided by the scale.</p>
             </div>
             <p class="hint" id="class-note"></p>
 
@@ -125,7 +123,6 @@
               <label class="check"><input id="mark-secondary" type="checkbox" checked><span>Secondary hull registries</span></label>
               <label class="check"><input id="mark-pennants" type="checkbox" checked><span>Hull pennant stripes</span></label>
             </div>
-            <p class="hint" id="fed-pennant-hint">When pennants and nacelle registries are both on, the registry sits in a gap in the stripe. The opposite nacelle is rotated 180° so it reads left to right after that decal is turned onto the port side.</p>
 
             <label class="field" id="fed-curve-field"><span>Registry curve</span>
               <select id="curve-mode">
@@ -159,12 +156,9 @@
                   <option value="sideways">Sideways (90°)</option>
                 </select>
               </label>
-              <p class="hint">Preview in the Klingon font, as it prints on the sheet:</p>
               <div id="klingon-preview" aria-live="polite" style="font-size:28px;line-height:1.3;padding:8px 10px;border:1px solid rgba(255,255,255,0.15);border-radius:8px;overflow-wrap:anywhere"></div>
-              <p class="hint" id="klingon-note">Typical D7/K't'inga (~70–75 mm model): ~2.2 mm for wing markings, ~1.5 mm for nacelles. Text height is the printed height of the lettering in millimeters, top to bottom. Copies sets how many of this marking go on the sheet.</p>
               <p class="export-status" id="klingon-missing" role="status"></p>
             </div>
-            <p class="hint" id="fed-size-hint">The ship name stays straight and centered over the registry. The registry bows upward at the ends. Marking size changes the lettering and leaves that curve in proportion.</p>
           </div>
 
           <div class="block" hidden>
@@ -203,7 +197,6 @@
             <input id="name-font-file" type="file" accept=".ttf,.otf,font/ttf,font/otf" hidden>
             <input id="registry-font-file" type="file" accept=".ttf,.otf,font/ttf,font/otf" hidden>
             <p class="export-status" id="font-status" role="status"></p>
-            <p class="hint">Original Series (TOS) uses Helvetica for ship names and Amarillo USAF for registries. Next Generation (TNG) uses Federation Starfleet for both the name and the registry. Either face can be changed on its own, or replaced with a .ttf or .otf from this computer. Names and registries print in capitals.</p>
           </div>
         </section>
 
@@ -220,7 +213,6 @@
             <input id="image-input" type="file" accept=".png,.svg,.webp,image/png,image/svg+xml,image/webp" multiple hidden>
             <div id="image-list" class="image-list" style="margin-top:10px"></div>
             <p class="export-status" id="image-status" role="status"></p>
-            <p class="hint">Width and height stay locked together. Quantity repeats the mark. Allow 90° rotation lets the packer turn a copy if that fits the row better. Cut margin is shared with the ship marks.</p>
           </div>
         </section>
 
@@ -232,7 +224,6 @@
               <button type="button" class="ghost" id="sheet-landscape" aria-pressed="false">Landscape</button>
             </div>
             <p class="hint" id="sheet-note"></p>
-            <p class="hint">The full sheet maximum is 8×11 in. Letter stays available as its own preset.</p>
           </div>
           <div class="block">
             <h2>Spacing and plates</h2>
@@ -249,7 +240,6 @@
             <label class="field"><span>Underbase bleed (mm)</span>
               <input id="opt-bleed" type="number" min="0" max="1" step="0.05" value="0.15">
             </label>
-            <p class="hint">The underbase is a solid black silhouette of every mark. Brent prints it as the opaque white plate on clear film. Bleed grows that mask slightly so the white ink sits under the color.</p>
             <div class="row-actions">
               <button type="button" class="ghost" id="repack">Repack</button>
             </div>
@@ -261,12 +251,10 @@
               <div class="price-row"><span id="price-tier">Quarter sheet</span><b id="price-print">$10.95</b></div>
               <div class="price-row"><span>File setup</span><b id="price-setup">$10.00</b></div>
               <div class="price-row price-total"><span>Estimated total</span><b id="price-total">$20.95</b></div>
-              <p class="hint">Reprints of an unchanged sheet pay the sheet price only.</p>
             </div>
           </div>
           <div class="block" id="order-block">
             <h2>Submit order</h2>
-            <p class="hint">Submit Order emails Brent the clean, full-size PDF, with the color sheet and the white underbase. You get a confirmation here, and he replies from brentdietrich@me.com with payment and turnaround. The print file is not offered as a download.</p>
             <label class="field"><span>Customer name</span>
               <input id="order-name" type="text" autocomplete="name" maxlength="80">
             </label>
@@ -280,7 +268,6 @@
               <button type="button" class="primary" id="submit-order">Submit Order</button>
               <button type="button" class="ghost" id="download-proof">Download Watermarked Proof (PNG)</button>
             </div>
-            <p class="hint">The proof is a small watermarked PNG for your notes. It is too coarse to print as a decal.</p>
             <p class="export-status" id="order-status" role="status"></p>
           </div>
         </section>
@@ -312,7 +299,6 @@
           </div>
           <p class="quiet" id="stage-detail"></p>
         </div>
-        <p class="foot-note">Rulers are in millimeters, with inch ticks in brass. Drag a block to place it, then Repack to auto-arrange again. Submit Order is the only thing that sends your sheet, and it goes to Brent as the print-ready PDF.</p>
       </section>
     </div>
   </div>
