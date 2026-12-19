@@ -386,7 +386,7 @@
       for (var i = 0; i < state.built.length; i++) if (state.built[i].ship.id === ship.id) built = state.built[i];
     }
     var m = built && built.metrics;
-    function put(id, value) { $(id).textContent = m ? Geo.fmtBoth(value) : "—"; }
+    function put(id, value) { if ($(id)) $(id).textContent = m ? Geo.fmtBoth(value) : "—"; }
     put("m-saucer", m && m.saucerMm);
     put("m-name-outer", m && m.nameWidthMm);
     put("m-name-letter", m && m.nameCapMm);
@@ -403,6 +403,7 @@
 
   function drawDiagram(m) {
     var svg = $("saucer-diagram");
+    if (!svg) return;
     if (!m) { svg.innerHTML = ""; return; }
     var D = m.saucerMm;
     var R = D / 2;
