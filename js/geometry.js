@@ -57,7 +57,7 @@
      of the registry's chord (27 px over a 223 px chord). */
   var RATIOS = {
     nameCap: 16 / 594,
-    registryCap: 33 / 594,
+    registryCap: (33 / 594) * 1.18, // saucer registry ~18% larger
     nacelleCap: (33 / 594) * (33 / 54),
     secondaryCap: (33 / 594) * (33 / 54) * 0.8,
     curves: {
