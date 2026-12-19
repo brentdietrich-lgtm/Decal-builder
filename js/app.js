@@ -79,13 +79,8 @@
     };
   }
 
-  function exampleFleet() {
-    return [
-      makeShip("U.S.S.ATLANTIS", "NCC - 72507"),
-      makeShip("U.S.S.CONSTELLATION", "NCC - 1017"),
-      makeShip("U.S.S.ANTARES", "NCC - 8044"),
-      makeShip("U.S.S.ENDEAVOR", "NCC - 1895")
-    ];
+  function defaultShip() {
+    return makeShip("Add Ship Name", "NCC-0000");
   }
 
   function selectedShip() {
@@ -1199,7 +1194,7 @@
     });
 
     $("add-ship").addEventListener("click", function () {
-      var ship = state.era === "klingon" ? makeKlingon("IKS KRONOS") : makeShip("U.S.S.NEW SHIP", "NCC - 1000");
+      var ship = state.era === "klingon" ? makeKlingon("IKS KRONOS") : defaultShip();
       state.ships.push(ship);
       state.selectedId = ship.id;
       rebuild();
@@ -1207,11 +1202,13 @@
       $("ship-name").select();
     });
     $("restore-fleet").addEventListener("click", function () {
-      state.ships = exampleFleet();
-      state.selectedId = state.ships[1].id;
+      // Clear sheet: remove every ship, Klingon marking, and image, then start
+      // fresh with one blank ship ready to edit.
+      var ship = defaultShip();
+      state.ships = [ship];
+      state.selectedId = ship.id;
+      state.images = [];
       if (state.era === "klingon") syncEraToSelection();
-      state.presetId = "4x6";
-      state.landscape = false;
       rebuild();
     });
 
@@ -1484,8 +1481,8 @@
     applyEra("tos");
     var loaded = loadStored();
     if (!loaded || !state.ships.length) {
-      state.ships = exampleFleet();
-      state.selectedId = state.ships[1].id;
+      state.ships = [defaultShip()];
+      state.selectedId = state.ships[0].id;
     }
     if (!selectedShip() && state.ships.length) state.selectedId = state.ships[0].id;
     if (state.era === "klingon" || isKlingon(selectedShip())) syncSelectionToEra();

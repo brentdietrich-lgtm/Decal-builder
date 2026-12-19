@@ -338,3 +338,7 @@ input[type="range"] { width: 100%; accent-color: var(--brass); }
 /* The hidden attribute must win over class display rules (.field, .grid-2, .checks). */
 [hidden] { display: none !important; }
 #klingon-size-presets button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+
+/* Add ship / Clear sheet row: 2/3 + 1/3, no wrapping on phones. */
+.fleet-actions { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; flex-wrap: nowrap; }
+.fleet-actions button { width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; padding-right: 6px; }
