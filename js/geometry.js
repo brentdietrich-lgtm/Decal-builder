@@ -598,6 +598,10 @@
   }
 
   function buildShip(ship, fontOrFonts) {
+    if (ship && ship.kind === "klingon") {
+      var kf = fontOrFonts && fontOrFonts.klingon ? fontOrFonts.klingon : null;
+      return buildKlingon(ship, kf);
+    }
     var faces = facePair(fontOrFonts);
     var nameFont = faces.name;
     var regFont = faces.registry;
@@ -756,6 +760,64 @@
     return { ship: ship, metrics: metrics, pieces: pieces, spacing: spacing };
   }
 
+  // Klingon markings: straight text in Klingon.ttf, scaled so the printed ink
+  // (top of the tallest glyph to the bottom of the lowest) is exactly heightMm tall.
+  function klingonHeight(ship) {
+    var h = Number(ship.klingonHeightMm);
+    if (!isFinite(h) || h <= 0) h = 2.2;
+    return clamp(h, 0.5, 40);
+  }
+
+  function klingonCopies(ship) {
+    var n = Math.round(Number(ship.copies));
+    if (!isFinite(n) || n < 1) n = 1;
+    return Math.min(50, n);
+  }
+
+  function klingonCmds(font, text, heightMm) {
+    var fs = heightMm * font.unitsPerEm / 700;
+    var laid = null;
+    for (var pass = 0; pass < 4; pass++) {
+      laid = straightCmds(font, text, fs);
+      var b = boundsOf(laid.cmds);
+      var h = b.maxY - b.minY;
+      if (!(h > 0)) break;
+      if (Math.abs(h - heightMm) < 1e-6) break;
+      fs = fs * heightMm / h;
+    }
+    return straightCmds(font, text, fs);
+  }
+
+  function klingonOrientation(ship) {
+    return ship && ship.klingonOrientation === "sideways" ? "sideways" : "horizontal";
+  }
+
+  // Sideways: rotate the text 90 degrees clockwise, so it reads bottom to top.
+  function rotate90Cmds(cmds) {
+    return mapCmds(cmds, function (x, y) { return [-y, x]; });
+  }
+
+  function buildKlingon(ship, font) {
+    var text = String(ship.name == null ? "" : ship.name).trim();
+    var heightMm = klingonHeight(ship);
+    var copies = klingonCopies(ship);
+    var ink = inkHex(ship);
+    var pieces = [];
+    var metrics = { klingon: true, textHeightMm: heightMm, copies: copies, widthMm: null, missing: font ? missingChars(font, text) : "" };
+    if (font && text) {
+      var laid = klingonCmds(font, text, heightMm);
+      var cmds = klingonOrientation(ship) === "sideways" ? rotate90Cmds(laid.cmds) : laid.cmds;
+      var bb = boundsOf(cmds);
+      metrics.widthMm = bb.maxX - bb.minX;
+      metrics.actualHeightMm = bb.maxY - bb.minY;
+      for (var c = 0; c < copies; c++) {
+        pieces.push(piece(ship.id + ":klingon:" + (c + 1), "klingon", text + " - Klingon marking " + (c + 1) + " of " + copies, [{ cmds: cmds, fill: ink }], 0.1));
+      }
+    }
+    pieces = pieces.filter(function (p) { return p.w > 0.05 && p.h > 0.05; });
+    return { ship: ship, metrics: metrics, pieces: pieces, spacing: { rightGap: 0, colGap: 0, rowGap: 0 } };
+  }
+
   function calibration(pageW, pageH, margin, font) {
     var avail = pageW - margin * 2;
     var length = 0;
@@ -870,6 +932,9 @@
     stripeHex: stripeHex,
     normalizeHex: normalizeHex,
     buildShip: buildShip,
+    klingonHeight: klingonHeight,
+    klingonCopies: klingonCopies,
+    klingonOrientation: klingonOrientation,
     calibration: calibration,
     cropMarks: cropMarks,
     cmdsToD: cmdsToD,

@@ -334,3 +334,7 @@ input[type="range"] { width: 100%; accent-color: var(--brass); }
   .metrics { grid-template-columns: 1fr; }
   .metrics dd { text-align: left; }
 }
+
+/* The hidden attribute must win over class display rules (.field, .grid-2, .checks). */
+[hidden] { display: none !important; }
+#klingon-size-presets button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }

@@ -6,6 +6,7 @@
   <title>Decal Sheet Builder · Little Metal Spaceships</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23e0aa6a' stroke-width='2'/%3E%3Crect x='3' y='14' width='6' height='4' rx='2' fill='%23e0aa6a'/%3E%3Crect x='23' y='14' width='6' height='4' rx='2' fill='%23e0aa6a'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/styles.css">
+  <style>@font-face { font-family: "LMS Klingon"; src: url("fonts/Klingon.ttf") format("truetype"); font-display: swap; } #klingon-preview { font-family: "LMS Klingon", sans-serif; }</style>
 </head>
 <body>
   <div id="boot">Preparing the sheet engine…</div>
@@ -40,6 +41,7 @@
             <select id="era">
               <option value="tos">Original Series (TOS)</option>
               <option value="tng">Next Generation (TNG)</option>
+              <option value="klingon">Klingon</option>
             </select>
           </label>
         </div>
@@ -52,7 +54,7 @@
 
         <section id="panel-ships" role="tabpanel" aria-labelledby="tab-ships">
           <div class="block">
-            <h2>Fleet on this sheet</h2>
+            <h2 id="fleet-heading">Fleet on this sheet</h2>
             <div id="ship-list" class="ship-list"></div>
             <div class="row-actions" style="margin-top:8px">
               <button type="button" class="primary" id="add-ship">Add ship</button>
@@ -61,15 +63,15 @@
           </div>
 
           <div class="block editor" id="ship-editor">
-            <h2>Selected ship</h2>
-            <label class="field"><span>Ship name</span>
+            <h2 id="editor-heading">Selected ship</h2>
+            <label class="field"><span id="ship-name-label">Ship name</span>
               <input id="ship-name" type="text" autocomplete="off" spellcheck="false" value="">
             </label>
-            <label class="field"><span>Registry</span>
+            <label class="field" id="fed-registry-field"><span>Registry</span>
               <input id="ship-registry" type="text" autocomplete="off" spellcheck="false" value="">
             </label>
-            <p class="hint">Names and registries print in capitals. U.S.S.ATLANTIS and NCC - 72507 keep their punctuation.</p>
-            <div class="grid-2">
+            <p class="hint" id="fed-caps-hint">Names and registries print in capitals. U.S.S.ATLANTIS and NCC - 72507 keep their punctuation.</p>
+            <div class="grid-2" id="fed-class-scale">
               <label class="field"><span>Class</span>
                 <select id="ship-class">
                   <option value="constitution">TOS Constitution Class</option>
@@ -115,28 +117,55 @@
             <p class="hint" id="class-note"></p>
 
             <div class="field"><span>Ink</span><div id="ink-swatches" class="swatches"></div></div>
-            <div class="field"><span>Accent stripe</span><div id="stripe-swatches" class="swatches"></div></div>
+            <div class="field" id="fed-stripe-field"><span>Accent stripe</span><div id="stripe-swatches" class="swatches"></div></div>
 
-            <div class="checks">
+            <div class="checks" id="fed-marks">
               <label class="check"><input id="mark-top" type="checkbox" checked><span>Top saucer — straight name over curved registry</span></label>
               <label class="check"><input id="mark-bottom" type="checkbox" checked><span>Bottom saucer — curved registry</span></label>
               <label class="check"><input id="mark-nacelles" type="checkbox" checked><span id="nacelle-label">Port and starboard nacelle registries</span></label>
               <label class="check"><input id="mark-secondary" type="checkbox" checked><span>Secondary hull registries</span></label>
               <label class="check"><input id="mark-pennants" type="checkbox" checked><span>Hull pennant stripes</span></label>
             </div>
-            <p class="hint">When pennants and nacelle registries are both on, the registry sits in a gap in the stripe. The opposite nacelle is rotated 180° so it reads left to right after that decal is turned onto the port side.</p>
+            <p class="hint" id="fed-pennant-hint">When pennants and nacelle registries are both on, the registry sits in a gap in the stripe. The opposite nacelle is rotated 180° so it reads left to right after that decal is turned onto the port side.</p>
 
-            <label class="field"><span>Registry curve</span>
+            <label class="field" id="fed-curve-field"><span>Registry curve</span>
               <select id="curve-mode">
                 <option value="hull">Reference — gentle upward smile</option>
                 <option value="gentle">Flatter smile</option>
                 <option value="deep">Deeper smile</option>
               </select>
             </label>
-            <label class="field"><span>Marking size <b id="artwork-readout">100%</b></span>
+            <label class="field" id="fed-size-field"><span>Marking size <b id="artwork-readout">100%</b></span>
               <input id="artwork-scale" type="range" min="25" max="250" step="1" value="100">
             </label>
-            <p class="hint">The ship name stays straight and centered over the registry. The registry bows upward at the ends. Marking size changes the lettering and leaves that curve in proportion.</p>
+            <div id="klingon-fields" hidden>
+              <div class="field"><span>Size</span>
+                <div class="row-actions" id="klingon-size-presets" role="group" aria-label="Klingon text size">
+                  <button type="button" class="ghost" data-klingon-size="1.5" aria-pressed="false">Nacelle (1.5 mm)</button>
+                  <button type="button" class="ghost" data-klingon-size="2.2" aria-pressed="true">Standard Wing (2.2 mm)</button>
+                  <button type="button" class="ghost" data-klingon-size="4.4" aria-pressed="false">Double / Sideways (4.4 mm)</button>
+                </div>
+              </div>
+              <div class="grid-2">
+                <label class="field"><span>Text height (mm)</span>
+                  <input id="klingon-height" type="number" min="0.5" max="40" step="0.1" value="2.2">
+                </label>
+                <label class="field"><span>Copies</span>
+                  <input id="klingon-copies" type="number" min="1" max="50" step="1" value="2">
+                </label>
+              </div>
+              <label class="field"><span>Orientation</span>
+                <select id="klingon-orientation">
+                  <option value="horizontal">Horizontal</option>
+                  <option value="sideways">Sideways (90°)</option>
+                </select>
+              </label>
+              <p class="hint">Preview in the Klingon font, as it prints on the sheet:</p>
+              <div id="klingon-preview" aria-live="polite" style="font-size:28px;line-height:1.3;padding:8px 10px;border:1px solid rgba(255,255,255,0.15);border-radius:8px;overflow-wrap:anywhere"></div>
+              <p class="hint" id="klingon-note">Typical D7/K't'inga (~70–75 mm model): ~2.2 mm for wing markings, ~1.5 mm for nacelles. Text height is the printed height of the lettering in millimeters, top to bottom. Copies sets how many of this marking go on the sheet.</p>
+              <p class="export-status" id="klingon-missing" role="status"></p>
+            </div>
+            <p class="hint" id="fed-size-hint">The ship name stays straight and centered over the registry. The registry bows upward at the ends. Marking size changes the lettering and leaves that curve in proportion.</p>
           </div>
 
           <div class="block" hidden>

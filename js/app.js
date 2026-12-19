@@ -136,7 +136,59 @@
   }
 
   function eraId(era) {
+    if (era === "klingon") return "klingon";
     return era === "tng" ? "tng" : "tos";
+  }
+
+  function isKlingon(ship) {
+    return !!ship && ship.kind === "klingon";
+  }
+
+  function makeKlingon(text) {
+    var ship = makeShip(text || "IKS KRONOS", "");
+    ship.kind = "klingon";
+    ship.klingonHeightMm = 2.2;
+    ship.copies = 2;
+    ship.klingonOrientation = "horizontal";
+    return ship;
+  }
+
+  function firstOfKind(klingon) {
+    for (var i = 0; i < state.ships.length; i++) if (isKlingon(state.ships[i]) === !!klingon) return state.ships[i];
+    return null;
+  }
+
+  // Keep the selected entry in step with the era: Klingon entries are edited in
+  // Klingon mode, Federation ships in TOS/TNG mode.
+  function syncEraToSelection() {
+    var sel = selectedShip();
+    if (!sel) return;
+    if (isKlingon(sel)) {
+      if (state.era !== "klingon") {
+        state.lastFedEra = state.era === "tng" ? "tng" : "tos";
+        state.era = "klingon";
+      }
+    } else if (state.era === "klingon") {
+      var back = state.lastFedEra === "tng" ? "tng" : "tos";
+      var pair = eraDefaults(back);
+      state.era = back;
+      state.nameFontId = pair.name;
+      state.registryFontId = pair.registry;
+      state.customNameFont = null;
+      state.customRegistryFont = null;
+    }
+  }
+
+  function syncSelectionToEra() {
+    var want = state.era === "klingon";
+    var sel = selectedShip();
+    if (sel && isKlingon(sel) === want) return;
+    var match = firstOfKind(want);
+    if (!match && want) {
+      match = makeKlingon("IKS KRONOS");
+      state.ships.push(match);
+    }
+    state.selectedId = match ? match.id : (state.ships.length ? state.ships[0].id : null);
   }
 
   function knownFontId(id) {
@@ -145,7 +197,13 @@
   }
 
   function applyEra(era) {
+    if (state.era === "tos" || state.era === "tng") state.lastFedEra = state.era;
     state.era = eraId(era);
+    if (state.era === "klingon") {
+      // Federation ships on the sheet keep their TOS/TNG lettering.
+      syncSelectionToEra();
+      return;
+    }
     var pair = eraDefaults(state.era);
     state.nameFontId = pair.name;
     state.registryFontId = pair.registry;
@@ -153,6 +211,7 @@
     state.customRegistryFont = null;
     state.customNameLabel = "";
     state.customRegistryLabel = "";
+    syncSelectionToEra();
   }
 
   function fontChoiceLabel(id, customLabel) {
@@ -206,7 +265,7 @@
       state.keepGroups = data.keepGroups !== false;
       state.background = data.background || "light";
       state.era = eraId(data.era);
-      var pair = eraDefaults(state.era);
+      var pair = eraDefaults(state.era === "klingon" ? "tos" : state.era);
       state.nameFontId = knownFontId(data.nameFontId) ? data.nameFontId : pair.name;
       state.registryFontId = knownFontId(data.registryFontId) ? data.registryFontId : pair.registry;
       state.ships.forEach(function (ship) {
@@ -254,7 +313,7 @@
     var skipImageList = !!(opts && opts.skipImageList);
     state.placedByHand = false;
     state.built = state.ships.map(function (ship) {
-      return Geo.buildShip(ship, { name: nameFont, registry: registryFont });
+      return Geo.buildShip(ship, { name: nameFont, registry: registryFont, klingon: state.fonts.klingon });
     });
     state.sheet = Geo.resolveSheet(sheetSpec());
     var reserve = state.calib ? Geo.CALIB_RESERVE : 0;
@@ -292,9 +351,12 @@
       var cls = Geo.classById(ship.classId);
       var scale = Geo.scaleOf(ship);
       var on = ship.id === state.selectedId ? " is-selected" : "";
+      var meta = isKlingon(ship)
+        ? "Klingon · " + Geo.klingonHeight(ship).toFixed(1) + " mm × " + Geo.klingonCopies(ship) + (Geo.klingonOrientation(ship) === "sideways" ? " · sideways" : "")
+        : esc(ship.registry || "No registry") + " · 1/" + Math.round(scale) + " · " + esc(cls.name);
       return '<article class="ship-row' + on + '" data-id="' + esc(ship.id) + '">' +
         '<button type="button" class="link" data-act="select"><div class="ship-name">' + esc(ship.name || "Untitled") + '</div>' +
-        '<div class="ship-meta">' + esc(ship.registry || "No registry") + " · 1/" + Math.round(scale) + " · " + esc(cls.name) + "</div></button>" +
+        '<div class="ship-meta">' + meta + "</div></button>" +
         '<div class="icon-buttons">' +
         '<button type="button" data-act="up" aria-label="Move up">↑</button>' +
         '<button type="button" data-act="down" aria-label="Move down">↓</button>' +
@@ -346,6 +408,55 @@
       " prints at " + Geo.fmtBoth(real * 1000 / scale) + ".";
     paintSwatches("ink-swatches", Geo.INKS.filter(function (ink) { return ink.id !== "custom"; }), ship.ink);
     paintSwatches("stripe-swatches", Geo.STRIPES, ship.stripe);
+    renderKlingonMode(ship);
+  }
+
+  function setHidden(id, hidden) {
+    var el = $(id);
+    if (el) el.hidden = !!hidden;
+  }
+
+  function renderKlingonMode(ship) {
+    var k = isKlingon(ship);
+    ["fed-registry-field", "fed-caps-hint", "fed-class-scale", "class-note", "fed-stripe-field", "fed-marks", "fed-pennant-hint", "fed-curve-field", "fed-size-field", "fed-size-hint"].forEach(function (id) {
+      setHidden(id, k);
+    });
+    if (k) {
+      setHidden("custom-scale-field", true);
+      setHidden("custom-size-fields", true);
+    }
+    setHidden("klingon-fields", !k);
+    var klingonEra = state.era === "klingon";
+    if ($("fleet-heading")) $("fleet-heading").textContent = klingonEra ? "Klingon markings on this sheet" : "Fleet on this sheet";
+    if ($("add-ship")) $("add-ship").textContent = klingonEra ? "Add Klingon marking" : "Add ship";
+    if ($("editor-heading")) $("editor-heading").textContent = k ? "Selected Klingon marking" : "Selected ship";
+    if ($("ship-name-label")) $("ship-name-label").textContent = k ? "Klingon text" : "Ship name";
+    if (!k) return;
+    var h = Geo.klingonHeight(ship);
+    var copies = Geo.klingonCopies(ship);
+    setVal("klingon-height", h);
+    setVal("klingon-copies", copies);
+    var orient = Geo.klingonOrientation(ship);
+    setVal("klingon-orientation", orient);
+    var presets = document.querySelectorAll("#klingon-size-presets [data-klingon-size]");
+    for (var pi = 0; pi < presets.length; pi++) {
+      var pv = Number(presets[pi].getAttribute("data-klingon-size"));
+      presets[pi].setAttribute("aria-pressed", Math.abs(pv - h) < 0.001 ? "true" : "false");
+    }
+    if ($("klingon-preview")) $("klingon-preview").textContent = (ship.name || "").trim();
+    if ($("klingon-missing")) {
+      var miss = state.fonts.klingon ? "" : "";
+      var text = (ship.name || "").trim();
+      var missing = "";
+      for (var i = 0; i < text.length; i++) {
+        var ch = text.charAt(i);
+        if (ch === " ") continue;
+        var g = null;
+        try { g = state.fonts.klingon && state.fonts.klingon.charToGlyph(ch); } catch (err) { g = null; }
+        if (!g || g.index === 0) { if (missing.indexOf(ch) < 0) missing += ch; }
+      }
+      $("klingon-missing").textContent = missing ? "The Klingon font has no glyph for: " + missing : "";
+    }
   }
 
   function renderLettering() {
@@ -673,6 +784,13 @@
   function readShipFromForm() {
     var ship = selectedShip();
     if (!ship) return;
+    if (isKlingon(ship)) {
+      ship.name = $("ship-name").value;
+      if ($("klingon-height")) ship.klingonHeightMm = Geo.klingonHeight({ klingonHeightMm: num($("klingon-height").value, ship.klingonHeightMm) });
+      if ($("klingon-copies")) ship.copies = Geo.klingonCopies({ copies: num($("klingon-copies").value, ship.copies) });
+      if ($("klingon-orientation")) ship.klingonOrientation = $("klingon-orientation").value === "sideways" ? "sideways" : "horizontal";
+      return;
+    }
     ship.name = $("ship-name").value;
     ship.registry = $("ship-registry").value;
     ship.classId = $("ship-class").value;
@@ -834,10 +952,12 @@
   }
 
   function eraLabel(era) {
+    if (era === "klingon") return "Klingon";
     return era === "tng" ? "Next Generation (TNG)" : "Original Series (TOS)";
   }
 
   function shipScaleLabel(ship) {
+    if (isKlingon(ship)) return Geo.klingonHeight(ship).toFixed(1) + " mm";
     return "1/" + Math.round(Geo.scaleOf(ship));
   }
 
@@ -856,8 +976,8 @@
       ships: state.ships.map(function (ship) {
         return {
           name: (ship.name || "").trim() || "(unnamed)",
-          registry: (ship.registry || "").trim() || "(no registry)",
-          className: Geo.classById(ship.classId).name,
+          registry: isKlingon(ship) ? Geo.klingonCopies(ship) + (Geo.klingonCopies(ship) === 1 ? " copy" : " copies") : ((ship.registry || "").trim() || "(no registry)"),
+          className: isKlingon(ship) ? "Klingon marking" + (Geo.klingonOrientation(ship) === "sideways" ? ", sideways" : "") : Geo.classById(ship.classId).name,
           scale: shipScaleLabel(ship)
         };
       }),
@@ -1044,15 +1164,19 @@
       var act = evt.target.getAttribute("data-act") || "select";
       var idx = state.ships.findIndex(function (s) { return s.id === id; });
       if (idx < 0) return;
-      if (act === "select") state.selectedId = id;
-      else if (act === "del") {
+      if (act === "select") {
+        state.selectedId = id;
+        syncEraToSelection();
+      } else if (act === "del") {
         state.ships.splice(idx, 1);
         if (state.selectedId === id) state.selectedId = state.ships.length ? state.ships[Math.max(0, idx - 1)].id : null;
+        syncEraToSelection();
       } else if (act === "dup") {
         var copy = JSON.parse(JSON.stringify(state.ships[idx]));
         copy.id = uid();
         state.ships.splice(idx + 1, 0, copy);
         state.selectedId = copy.id;
+        syncEraToSelection();
       } else if (act === "up" && idx > 0) {
         var up = state.ships[idx - 1];
         state.ships[idx - 1] = state.ships[idx];
@@ -1065,8 +1189,17 @@
       rebuild();
     });
 
+    if ($("klingon-size-presets")) $("klingon-size-presets").addEventListener("click", function (evt) {
+      var btn = evt.target.closest("[data-klingon-size]");
+      var ship = selectedShip();
+      if (!btn || !isKlingon(ship)) return;
+      ship.klingonHeightMm = Geo.klingonHeight({ klingonHeightMm: Number(btn.getAttribute("data-klingon-size")) });
+      if ($("klingon-height")) $("klingon-height").value = String(ship.klingonHeightMm);
+      rebuild();
+    });
+
     $("add-ship").addEventListener("click", function () {
-      var ship = makeShip("U.S.S.NEW SHIP", "NCC - 1000");
+      var ship = state.era === "klingon" ? makeKlingon("IKS KRONOS") : makeShip("U.S.S.NEW SHIP", "NCC - 1000");
       state.ships.push(ship);
       state.selectedId = ship.id;
       rebuild();
@@ -1076,12 +1209,13 @@
     $("restore-fleet").addEventListener("click", function () {
       state.ships = exampleFleet();
       state.selectedId = state.ships[1].id;
+      if (state.era === "klingon") syncEraToSelection();
       state.presetId = "4x6";
       state.landscape = false;
       rebuild();
     });
 
-    ["ship-name", "ship-registry", "ship-class", "ship-scale", "custom-scale", "custom-diameter", "custom-unit", "custom-nacelles", "curve-mode", "artwork-scale", "ink-hex"].forEach(function (id) {
+    ["ship-name", "ship-registry", "ship-class", "ship-scale", "custom-scale", "custom-diameter", "custom-unit", "custom-nacelles", "curve-mode", "artwork-scale", "ink-hex", "klingon-height", "klingon-copies", "klingon-orientation"].forEach(function (id) {
       if (!$(id)) return;
       $(id).addEventListener("input", function () { readShipFromForm(); rebuild(); });
       $(id).addEventListener("change", function () { readShipFromForm(); rebuild(); });
@@ -1341,6 +1475,8 @@
         if (!b64) throw new Error("missing " + choice.id);
         state.fonts[choice.id] = parseFont(bufferFromB64(b64));
       });
+      var kb64 = window.LMS_FONTS_B64 && window.LMS_FONTS_B64.klingon;
+      if (kb64) state.fonts.klingon = parseFont(bufferFromB64(kb64));
     } catch (err) {
       $("boot").textContent = "A bundled font could not be read.";
       return;
@@ -1352,6 +1488,7 @@
       state.selectedId = state.ships[1].id;
     }
     if (!selectedShip() && state.ships.length) state.selectedId = state.ships[0].id;
+    if (state.era === "klingon" || isKlingon(selectedShip())) syncSelectionToEra();
     bind();
     rebuild();
     $("boot").classList.add("is-hidden");
