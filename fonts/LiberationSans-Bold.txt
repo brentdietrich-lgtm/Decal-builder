@@ -1,0 +1,9 @@
+Digitized data copyright (c) 2010 Google Corporation, with Reserved Font Arimo, Tinos and Cousine.
+Copyright (c) 2012 Red Hat, Inc., with Reserved Font Name Liberation.
+
+Liberation Sans Bold is the Helvetica-metric face used for Original Series ship names.
+The face is labeled Helvetica in the builder. The font file itself keeps the name Liberation Sans.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+The license text is in OFL.txt in this folder.
+https://scripts.sil.org/OFL

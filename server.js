@@ -1,0 +1,405 @@
+"use strict";
+
+var http = require("http");
+var https = require("https");
+var fs = require("fs");
+var path = require("path");
+
+var ROOT = __dirname;
+var MAX_BODY = 12 * 1024 * 1024;
+var MAX_PDF = 9 * 1024 * 1024;
+var TO = "brentdietrich@me.com";
+var SETUP = 10;
+
+var MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".pdf": "application/pdf",
+  ".ico": "image/x-icon",
+  ".map": "application/json"
+};
+
+function cleanText(value, max) {
+  return String(value == null ? "" : value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max);
+}
+
+function oneLine(value, max) {
+  return cleanText(value, max).replace(/[\r\n]+/g, " ");
+}
+
+function priceFromTier(tier) {
+  var text = String(tier || "");
+  if (/quarter/i.test(text)) return 10.95;
+  if (/half/i.test(text)) return 19.95;
+  if (/full/i.test(text)) return 29.95;
+  return null;
+}
+
+function money(n) {
+  return "$" + n.toFixed(2);
+}
+
+function decodePdf(b64) {
+  var text = String(b64 || "").replace(/^data:application\/pdf;base64,/i, "").replace(/\s+/g, "");
+  if (!text || text.length > Math.ceil(MAX_PDF * 4 / 3) + 64) return null;
+  var buf;
+  try { buf = Buffer.from(text, "base64"); } catch (err) { return null; }
+  if (!buf || buf.length < 80 || buf.length > MAX_PDF) return null;
+  if (buf.slice(0, 5).toString("latin1") !== "%PDF-") return null;
+  return { base64: buf.toString("base64"), buffer: buf };
+}
+
+function pdfInfo(buf) {
+  var raw = buf.toString("latin1");
+  var box = /\/MediaBox\s*\[\s*[0-9.]+\s+[0-9.]+\s+([0-9.]+)\s+([0-9.]+)\s*\]/.exec(raw);
+  var pages = raw.split("/Type /Page").length - 1;
+  var pagesNodes = raw.split("/Type /Pages").length - 1;
+  return {
+    pages: Math.max(0, pages - pagesNodes),
+    w: box ? Number(box[1]) : null,
+    h: box ? Number(box[2]) : null
+  };
+}
+
+function validateOrder(body) {
+  if (!body || typeof body !== "object") return { error: "The order was empty." };
+  var name = oneLine(body.customerName, 80);
+  var email = oneLine(body.customerEmail, 120);
+  var notes = cleanText(body.notes, 2000);
+  if (!name) return { error: "Add your name so Brent knows who the sheet is for." };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Add an email address so Brent can reply." };
+  var order = body.order;
+  if (!order || typeof order !== "object") return { error: "The sheet details were missing." };
+  var sheetLabel = oneLine(order.sheetLabel, 80);
+  var dimensionsIn = oneLine(order.dimensionsIn, 80);
+  var dimensionsMm = oneLine(order.dimensionsMm, 80);
+  var tier = oneLine(order.tier, 60);
+  if (!sheetLabel || !dimensionsIn || !dimensionsMm) return { error: "The sheet size was missing." };
+  if (priceFromTier(tier) == null) return { error: "The sheet price could not be confirmed." };
+  var ships = Array.isArray(order.ships) ? order.ships : null;
+  if (!ships || ships.length > 40) return { error: "The ship list could not be read." };
+  var cleanShips = [];
+  for (var i = 0; i < ships.length; i++) {
+    var ship = ships[i] || {};
+    var scale = oneLine(ship.scale, 20);
+    if (!/^1\/[0-9]{2,6}$/.test(scale)) return { error: "A ship scale could not be read." };
+    cleanShips.push({
+      name: oneLine(ship.name, 80) || "(unnamed)",
+      registry: oneLine(ship.registry, 80) || "(no registry)",
+      className: oneLine(ship.className, 80) || "Custom",
+      scale: scale
+    });
+  }
+  var era = oneLine(order.era, 40);
+  var scaleLine = oneLine(order.scale, 40);
+  if (cleanShips.length) {
+    if (era !== "Original Series (TOS)" && era !== "Next Generation (TNG)") return { error: "The era could not be read." };
+    if (scaleLine !== "varies by ship" && !/^1\/[0-9]{2,6}$/.test(scaleLine)) return { error: "The scale could not be read." };
+  } else {
+    era = "";
+    scaleLine = "";
+  }
+  var names = Array.isArray(order.imageNames) ? order.imageNames.slice(0, 40).map(function (n) { return oneLine(n, 120); }).filter(Boolean) : [];
+  var pdf = decodePdf(body.pdfBase64);
+  if (!pdf) return { error: "The print file was missing or too large to send." };
+  return {
+    value: {
+      customerName: name,
+      customerEmail: email,
+      notes: notes,
+      pdfBase64: pdf.base64,
+      pdfBuffer: pdf.buffer,
+      order: {
+        sheetLabel: sheetLabel,
+        dimensionsIn: dimensionsIn,
+        dimensionsMm: dimensionsMm,
+        tier: tier,
+        era: era,
+        scale: scaleLine,
+        ships: cleanShips,
+        imageNames: names,
+        imageCount: names.length,
+        underbase: !!order.underbase
+      }
+    }
+  };
+}
+
+function buildMessage(input, info) {
+  var order = input.order;
+  var print = priceFromTier(order.tier);
+  var lines = [
+    "Print-ready PDF attached. It has no watermark.",
+    "Print at Actual size / 100%. Fit-to-page will change the decal size.",
+    "",
+    "Customer: " + input.customerName,
+    "Email: " + input.customerEmail
+  ];
+  if (input.notes) {
+    lines.push("Notes:");
+    lines.push(input.notes);
+  }
+  lines.push("");
+  lines.push("Sheet size: " + order.sheetLabel);
+  lines.push("Dimensions: " + order.dimensionsIn + " (" + order.dimensionsMm + ")");
+  lines.push("Tier: " + order.tier);
+  if (order.era) lines.push("Era: " + order.era);
+  if (order.scale) lines.push("Scale: " + order.scale);
+  if (order.ships.length) {
+    lines.push("");
+    lines.push("Ships:");
+    order.ships.forEach(function (ship) {
+      lines.push("- " + ship.name + ", " + ship.registry + ", " + ship.className + ", " + ship.scale);
+    });
+  }
+  if (order.imageCount) {
+    lines.push("");
+    lines.push("Custom images: " + order.imageCount + " (" + order.imageNames.join(", ") + ")");
+  }
+  if (!order.ships.length && !order.imageCount) {
+    lines.push("");
+    lines.push("No ships or custom images were listed.");
+  }
+  lines.push("");
+  lines.push("Estimated price:");
+  lines.push("Sheet price: " + money(print));
+  lines.push("File setup: " + money(SETUP));
+  lines.push("Estimated total: " + money(Math.round((print + SETUP) * 100) / 100));
+  lines.push("Reprints of an unchanged sheet pay the sheet price only.");
+  if (info && info.pages) {
+    lines.push("");
+    lines.push("PDF pages: " + info.pages + (info.w ? ". Media box: " + info.w.toFixed(2) + " × " + info.h.toFixed(2) + " pt." : "."));
+    lines.push(order.underbase ? "The file includes the white underbase page." : "The white underbase page was turned off.");
+  }
+  return lines.join("\n");
+}
+
+function buildEmail(input) {
+  var info = pdfInfo(input.pdfBuffer);
+  var print = priceFromTier(input.order.tier);
+  var total = money(Math.round((print + SETUP) * 100) / 100);
+  return {
+    from: process.env.ORDER_FROM_EMAIL || "Little Metal Spaceships <onboarding@resend.dev>",
+    to: [TO],
+    reply_to: input.customerEmail,
+    subject: "Custom Decal Order - " + input.order.sheetLabel + " (" + total + ")",
+    text: buildMessage(input, info),
+    attachments: [{ filename: "LMS-decal-sheet.pdf", content: input.pdfBase64 }]
+  };
+}
+
+function postJson(url, headers, payload) {
+  return new Promise(function (resolve, reject) {
+    var body = Buffer.from(JSON.stringify(payload));
+    var target = new URL(url);
+    var lib = target.protocol === "http:" ? http : https;
+    var req = lib.request({
+      protocol: target.protocol,
+      hostname: target.hostname,
+      port: target.port || undefined,
+      path: target.pathname + target.search,
+      method: "POST",
+      headers: Object.assign({
+        "Content-Type": "application/json",
+        "Content-Length": body.length,
+        "User-Agent": "lms-decal-order"
+      }, headers)
+    }, function (res) {
+      var chunks = [];
+      res.on("data", function (chunk) { chunks.push(chunk); });
+      res.on("end", function () {
+        resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString("utf8") });
+      });
+    });
+    req.on("error", reject);
+    req.write(body);
+    req.end();
+  });
+}
+
+function sendJson(res, status, obj) {
+  var body = Buffer.from(JSON.stringify(obj));
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": body.length,
+    "Cache-Control": "no-store"
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise(function (resolve, reject) {
+    var chunks = [];
+    var size = 0;
+    var failed = false;
+    req.on("data", function (chunk) {
+      if (failed) return;
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        failed = true;
+        var err = new Error("too-large");
+        err.status = 413;
+        reject(err);
+        req.pause();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", function () { if (!failed) resolve(Buffer.concat(chunks)); });
+    req.on("error", function (err) { if (!failed) reject(err); });
+  });
+}
+
+function safeFile(urlPath) {
+  var pathname = decodeURIComponent(urlPath.split("?")[0]);
+  if (pathname === "/") pathname = "/index.html";
+  if (pathname.indexOf("\0") >= 0) return null;
+  var full = path.normalize(path.join(ROOT, pathname));
+  if (full !== ROOT && full.indexOf(ROOT + path.sep) !== 0) return null;
+  if (path.basename(full) === "server.js") return null;
+  return full;
+}
+
+function serveStatic(req, res) {
+  var full = safeFile(req.url || "/");
+  if (!full) {
+    res.writeHead(400);
+    res.end("Bad path");
+    return;
+  }
+  fs.stat(full, function (err, stat) {
+    if (err || !stat.isFile()) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not found");
+      return;
+    }
+    var type = MIME[path.extname(full).toLowerCase()] || "application/octet-stream";
+    res.writeHead(req.method === "HEAD" ? 200 : 200, {
+      "Content-Type": type,
+      "Content-Length": stat.size,
+      "Cache-Control": "no-cache",
+      "X-Content-Type-Options": "nosniff"
+    });
+    if (req.method === "HEAD") { res.end(); return; }
+    fs.createReadStream(full).pipe(res);
+  });
+}
+
+function clientIp(req) {
+  return req.socket && req.socket.remoteAddress || "unknown";
+}
+
+function createServer(options) {
+  var opts = options || {};
+  var hits = new Map();
+  return http.createServer(function (req, res) {
+    var urlPath = (req.url || "/").split("?")[0];
+    if (req.method === "POST" && urlPath === "/api/submit-order") {
+      handleOrder(req, res, opts, hits).catch(function () {
+        if (!res.headersSent) sendJson(res, 500, { ok: false, error: "The order was not sent." });
+      });
+      return;
+    }
+    if (req.method === "GET" || req.method === "HEAD") {
+      serveStatic(req, res);
+      return;
+    }
+    res.writeHead(405, { Allow: "GET, HEAD, POST" });
+    res.end("Method not allowed");
+  });
+}
+
+function allowRate(hits, ip) {
+  var now = Date.now();
+  var recent = (hits.get(ip) || []).filter(function (t) { return now - t < 10 * 60 * 1000; });
+  if (recent.length >= 8) {
+    hits.set(ip, recent);
+    return false;
+  }
+  recent.push(now);
+  hits.set(ip, recent);
+  return true;
+}
+
+async function handleOrder(req, res, opts, hits) {
+  if (!allowRate(hits, clientIp(req))) {
+    sendJson(res, 429, { ok: false, error: "Too many orders from this network. Wait a few minutes and try again." });
+    return;
+  }
+  var raw;
+  try {
+    raw = await readBody(req);
+  } catch (err) {
+    var status = err && err.status === 413 ? 413 : 400;
+    sendJson(res, status, { ok: false, error: status === 413 ? "That sheet is too large to send. Use fewer or smaller images." : "The order could not be read." });
+    req.destroy();
+    return;
+  }
+  var parsed;
+  try { parsed = JSON.parse(raw.toString("utf8")); } catch (err) {
+    sendJson(res, 400, { ok: false, error: "The order could not be read." });
+    return;
+  }
+  var checked = validateOrder(parsed);
+  if (checked.error) {
+    sendJson(res, 400, { ok: false, error: checked.error });
+    return;
+  }
+  var apiKey = opts.apiKey != null ? opts.apiKey : process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    sendJson(res, 503, { ok: false, error: "Orders are not sending yet because RESEND_API_KEY is not configured on the server. Nothing was emailed." });
+    return;
+  }
+  var from = opts.from || process.env.ORDER_FROM_EMAIL || "Little Metal Spaceships <onboarding@resend.dev>";
+  var mail = buildEmail(checked.value);
+  mail.from = from;
+  var mailUrl = opts.mailUrl || process.env.RESEND_API_URL || "https://api.resend.com/emails";
+  try {
+    var sent = await postJson(mailUrl, { Authorization: "Bearer " + apiKey }, mail);
+    if (sent.status < 200 || sent.status >= 300) {
+      console.error("Resend rejected the order", sent.status);
+      sendJson(res, 502, { ok: false, error: "The mail service did not accept the order. Nothing was sent. Try again in a moment." });
+      return;
+    }
+  } catch (err) {
+    console.error("Resend request failed");
+    sendJson(res, 502, { ok: false, error: "The mail service could not be reached. Nothing was sent. Try again in a moment." });
+    return;
+  }
+  sendJson(res, 200, {
+    ok: true,
+    message: "Order sent. Brent has the print-ready PDF and will reply from brentdietrich@me.com with payment and turnaround."
+  });
+}
+
+function listen(port) {
+  var server = createServer();
+  var host = "0.0.0.0";
+  server.listen(port, host, function () {
+    console.log("Decal sheet builder listening on http://" + host + ":" + port);
+  });
+  return server;
+}
+
+if (require.main === module) {
+  var port = Number(process.env.PORT) || 8780;
+  listen(port);
+}
+
+module.exports = {
+  createServer: createServer,
+  validateOrder: validateOrder,
+  buildEmail: buildEmail,
+  priceFromTier: priceFromTier,
+  TO: TO
+};

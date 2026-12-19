@@ -1,2 +1,71 @@
-# Decal-builder
-TOS ship decals
+# Little Metal Spaceships — Decal Sheet Builder
+
+A single page for laying out true-scale waterslide decals. Customers check a watermarked preview, save a small watermarked proof, and submit the order. The clean print-ready PDF is emailed to Brent.
+
+## Open it
+
+```
+npm start
+```
+
+That runs `node server.js`. The process listens on `0.0.0.0` and `process.env.PORT`, or port 8780 when `PORT` is unset. On this computer, open `http://127.0.0.1:8780`.
+
+`RESEND_API_KEY` is required before Submit Order can email anyone. `ORDER_FROM_EMAIL` is optional and must be a sender Resend has verified. When it is unset, the server uses `Little Metal Spaceships <onboarding@resend.dev>`, which Resend delivers only to the address on that Resend account. Every order is addressed to brentdietrich@me.com, with the customer’s address as reply-to.
+
+The preview in the browser is marked `LITTLE METAL SPACESHIPS · PROOF`. Download Watermarked Proof saves a PNG at about 72 DPI, capped at 600 px on the long edge, with the same phrase repeated across it. Submit Order builds the unwatermarked PDF in the browser and posts it to `/api/submit-order`. Customers do not get a PDF or SVG download. Brent prints the attached PDF at **Actual size / 100%**.
+
+## Sheet sizes
+
+| Preset | Printed page |
+| --- | --- |
+| 4×6 in | 288 × 432 pt |
+| A6 | 105 × 148 mm |
+| A5 | 148 × 210 mm |
+| 5×7 in | 360 × 504 pt |
+| 8.5×11 in (Letter) | 612 × 792 pt |
+| 8×11 in (Full / Max Sheet) | 576 × 792 pt |
+| Custom | inches or millimeters, capped at 8×11 in |
+
+Custom width and height keep their aspect ratio and are reduced until the long side is at most 11 in and the short side is at most 8 in. Typing 8 × 11 in is the full sheet. Letter stays 8.5×11 in.
+
+Landscape swaps the two sides of a named preset. On a custom size it swaps the numbers you typed, then the same 8×11 cap applies.
+
+The Sheet panel shows an estimated price for the size you picked. A quarter sheet (4×6 in or A6) is $10.95, a half sheet (A5 or 5×7 in) is $19.95, and a full sheet (8×11 in, 8.5×11 in, or a larger custom size) is $29.95. Each estimate adds a $10.00 file setup fee. Reprints of an unchanged sheet pay the sheet price only.
+
+## Ships
+
+The Ships tab builds saucer names, saucer registries, nacelle registries, secondary-hull registries, and hull pennants.
+
+- TOS Constitution and Saladin/Hermes use a 144.4 m saucer, so a 1/3800 model prints at 38.00 mm across and a 1/4000 model at 36.10 mm. Miranda / Reliant uses 131 m. Custom takes a real saucer diameter in meters or millimeters.
+- Scales are 1/3800, 1/4000, 1/2500, 1/1400, 1/1000, or any 1/N.
+- Saucer lettering is sized from a painted 1/3800 Constitution whose saucer is 38 mm wide: the straight name is about 1.02 mm tall, and the curved registry is about 2.11 mm tall, with a gap of about 1.6 mm between them. Names and registries print in capitals, as `U.S.S.ATLANTIS` and `NCC - 1701`.
+- The saucer name is straight and centered over the registry. The registry bows upward at the ends, like the sample sheet. Flatter and Deeper change that smile. The marking-size slider scales the lettering and keeps the curve in proportion.
+- Hull stripes sit to the right of the saucer block with open space between the block and the stripes, and a gap about twice the stripe thickness between the rotated stripe and the upright stripe. Ship rows are separated by about a tenth of the saucer diameter so each decal can be cut free.
+- A twin-nacelle ship gets one readable pennant and one rotated 180°, so the opposite side reads left to right after the decal is turned over. The chevron and yellow crescent stay on the left, and the red stripe breaks around the registry. Saladin / Hermes gets one readable pennant. Secondary-hull registries are straight text, one readable and one rotated 180°.
+- Ink is black, white, red, gold, or any hex color. The stripe is red, black, or none.
+- Original Series (TOS) uses Helvetica for ship names and Amarillo USAF for registries. Next Generation (TNG) uses Federation Starfleet for both the name and the registry. The era control sets both faces; each one can still be picked on its own.
+- Helvetica in the menu is Liberation Sans Bold (`fonts/LiberationSans-Bold.ttf`), a Helvetica-metric face under the SIL Open Font License (`fonts/OFL.txt`, notice in `fonts/LiberationSans-Bold.txt`). Amarillo USAF (`fonts/AmarilloUSAF.ttf`) is Tom C. Lai’s 1998 aircraft-marking face (shareware). Federation Starfleet (`fonts/FederationStarfleet.ttf`) is the Next Generation face. Saira Condensed Bold remains available. A .ttf or .otf from this computer can replace either face. The print PDF stores the letter outlines. Glyphs keep each font’s own widths.
+
+The page opens with U.S.S.ATLANTIS, U.S.S.CONSTELLATION, U.S.S.ANTARES, and U.S.S.ENDEAVOR at 1/3800. Whatever case is typed, the preview and the print PDF draw the name and registry in capitals.
+
+## Images
+
+Drop PNG, SVG, or WebP files on the Images tab. Set width or height in millimeters (the other side follows the file), a copy count, and optional 90° rotation. Images pack into the space left around the ship blocks, with the cut margin you set. A mark larger than the printable area is placed at the corner and flagged, still at the size you asked for.
+
+## Order
+
+**Download Watermarked Proof (PNG)** saves a low-resolution reference. The long edge is at most 600 px.
+
+**Submit Order** asks for the customer’s name, email, and optional notes, then emails brentdietrich@me.com. The message includes the sheet size, tier, era, scale, ship list, custom-image count, and the price breakdown, and it attaches the unwatermarked PDF. Page 1 is the color artwork. Page 2, when the underbase option is on, is a solid black mask for an opaque white plate. Crop marks and the calibration bar stay on the color page. The customer’s email is the reply-to address.
+
+The request body is capped at 12 MB. If `RESEND_API_KEY` is missing, the server returns a clear message and does not send mail.
+
+Ship names and registries are vector paths in that PDF. A PNG that is not rotated is embedded as-is. SVG, WebP, and rotated images are rasterized at up to 600 dpi.
+
+## On a store page
+
+Run this server and point the shop at it. The page needs `/api/submit-order` on the same origin.
+
+## Saved on this computer
+
+Sheet choices, the era, the two font choices, and the ship list are stored in this browser under `lms-decal-builder-v1`. Images and a font loaded from this computer are kept for the session. Open the page with `?fresh=1` to start from the example fleet in The Original Series.

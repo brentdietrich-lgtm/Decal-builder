@@ -1,0 +1,8 @@
+{
+  "name": "lms-decal-sheet-builder",
+  "private": true,
+  "description": "Little Metal Spaceships decal sheet builder",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

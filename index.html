@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Decal Sheet Builder · Little Metal Spaceships</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23e0aa6a' stroke-width='2'/%3E%3Crect x='3' y='14' width='6' height='4' rx='2' fill='%23e0aa6a'/%3E%3Crect x='23' y='14' width='6' height='4' rx='2' fill='%23e0aa6a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="boot">Preparing the sheet engine…</div>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#172028" stroke="#e0aa6a" stroke-opacity="0.5"/>
+          <ellipse cx="32" cy="32" rx="14" ry="10" fill="none" stroke="#f3d7b0" stroke-width="2"/>
+          <ellipse cx="32" cy="32" rx="5" ry="3.2" fill="none" stroke="#8fd0c6" stroke-width="1.4"/>
+          <rect x="6" y="28" width="12" height="8" rx="4" fill="#e0aa6a"/>
+          <rect x="46" y="28" width="12" height="8" rx="4" fill="#e0aa6a"/>
+          <path d="M32 18 v-6 M26 14 h12" stroke="#e0aa6a" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <p class="eyebrow">Little Metal Spaceships</p>
+          <h1>Decal Sheet Builder</h1>
+        </div>
+      </div>
+      <div class="stats">
+        <span class="stat" id="stat-sheet">Sheet</span>
+        <span class="stat" id="stat-util">0% used</span>
+        <span class="stat" id="stat-page">Page 1</span>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="panel">
+        <div class="tabs" role="tablist" aria-label="Sheet tools">
+          <button type="button" role="tab" id="tab-ships" aria-controls="panel-ships" aria-selected="true">Ships</button>
+          <button type="button" role="tab" id="tab-images" aria-controls="panel-images" aria-selected="false">Images</button>
+          <button type="button" role="tab" id="tab-sheet" aria-controls="panel-sheet" aria-selected="false">Sheet</button>
+        </div>
+
+        <section id="panel-ships" role="tabpanel" aria-labelledby="tab-ships">
+          <div class="block">
+            <h2>Fleet on this sheet</h2>
+            <div id="ship-list" class="ship-list"></div>
+            <div class="row-actions" style="margin-top:8px">
+              <button type="button" class="primary" id="add-ship">Add ship</button>
+              <button type="button" class="ghost" id="restore-fleet">Restore example fleet</button>
+            </div>
+          </div>
+
+          <div class="block editor" id="ship-editor">
+            <h2>Selected ship</h2>
+            <label class="field"><span>Ship name</span>
+              <input id="ship-name" type="text" autocomplete="off" spellcheck="false" value="">
+            </label>
+            <label class="field"><span>Registry</span>
+              <input id="ship-registry" type="text" autocomplete="off" spellcheck="false" value="">
+            </label>
+            <p class="hint">Names and registries print in capitals. U.S.S.ATLANTIS and NCC - 72507 keep their punctuation.</p>
+            <div class="grid-2">
+              <label class="field"><span>Class</span>
+                <select id="ship-class">
+                  <option value="constitution">TOS Constitution Class</option>
+                  <option value="saladin">Saladin / Hermes Class</option>
+                  <option value="miranda">Miranda / Reliant</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </label>
+              <label class="field"><span>Scale</span>
+                <select id="ship-scale">
+                  <option value="3800">1/3800</option>
+                  <option value="4000">1/4000</option>
+                  <option value="2500">1/2500</option>
+                  <option value="1400">1/1400</option>
+                  <option value="1000">1/1000</option>
+                  <option value="custom">Custom 1/N</option>
+                </select>
+              </label>
+            </div>
+            <label class="field" id="custom-scale-field" hidden><span>Custom scale 1/N</span>
+              <input id="custom-scale" type="number" min="1" step="1" value="3800">
+            </label>
+            <div id="custom-size-fields" hidden>
+              <div class="grid-2">
+                <label class="field"><span>Saucer diameter</span>
+                  <input id="custom-diameter" type="number" min="0.01" step="0.1" value="144.4">
+                </label>
+                <label class="field"><span>Unit</span>
+                  <select id="custom-unit">
+                    <option value="m">meters</option>
+                    <option value="mm">millimeters</option>
+                  </select>
+                </label>
+              </div>
+              <label class="field"><span>Nacelles</span>
+                <select id="custom-nacelles">
+                  <option value="2">Twin nacelles</option>
+                  <option value="1">Single nacelle</option>
+                </select>
+              </label>
+              <p class="hint">Real ship diameter, not the model. 144.4 m prints at 38.00 mm in 1/3800. The model size is that diameter divided by the scale.</p>
+            </div>
+            <p class="hint" id="class-note"></p>
+
+            <div class="field"><span>Ink</span><div id="ink-swatches" class="swatches"></div></div>
+            <label class="field" id="ink-hex-field" hidden><span>Custom ink hex</span>
+              <input id="ink-hex" type="text" value="#141414" spellcheck="false">
+            </label>
+            <div class="field"><span>Accent stripe</span><div id="stripe-swatches" class="swatches"></div></div>
+
+            <div class="checks">
+              <label class="check"><input id="mark-top" type="checkbox" checked><span>Top saucer — straight name over curved registry</span></label>
+              <label class="check"><input id="mark-bottom" type="checkbox" checked><span>Bottom saucer — curved registry</span></label>
+              <label class="check"><input id="mark-nacelles" type="checkbox" checked><span id="nacelle-label">Port and starboard nacelle registries</span></label>
+              <label class="check"><input id="mark-secondary" type="checkbox" checked><span>Secondary hull registries</span></label>
+              <label class="check"><input id="mark-pennants" type="checkbox" checked><span>Hull pennant stripes</span></label>
+            </div>
+            <p class="hint">When pennants and nacelle registries are both on, the registry sits in a gap in the stripe. The opposite nacelle is rotated 180° so it reads left to right after that decal is turned onto the port side.</p>
+
+            <label class="field"><span>Registry curve</span>
+              <select id="curve-mode">
+                <option value="hull">Reference — gentle upward smile</option>
+                <option value="gentle">Flatter smile</option>
+                <option value="deep">Deeper smile</option>
+              </select>
+            </label>
+            <label class="field"><span>Marking size <b id="artwork-readout">100%</b></span>
+              <input id="artwork-scale" type="range" min="25" max="250" step="1" value="100">
+            </label>
+            <p class="hint">The ship name stays straight and centered over the registry. The registry bows upward at the ends. Marking size changes the lettering and leaves that curve in proportion.</p>
+          </div>
+
+          <div class="block">
+            <h2>Computed size</h2>
+            <svg id="saucer-diagram" class="diagram" viewBox="0 0 200 200" role="img" aria-label="Saucer curve diagram"></svg>
+            <dl class="metrics" id="metrics" style="margin-top:10px">
+              <dt>Saucer diameter</dt><dd id="m-saucer">—</dd>
+              <dt>Name width</dt><dd id="m-name-outer">—</dd>
+              <dt>Name letter height</dt><dd id="m-name-letter">—</dd>
+              <dt>Registry arc outer radius</dt><dd id="m-reg-outer">—</dd>
+              <dt>Registry arc inner radius</dt><dd id="m-reg-inner">—</dd>
+              <dt>Registry letter height</dt><dd id="m-reg-letter">—</dd>
+              <dt>Nacelle registry length</dt><dd id="m-nacelle-length">—</dd>
+              <dt>Nacelle letter height</dt><dd id="m-nacelle-letter">—</dd>
+              <dt>Stripe length</dt><dd id="m-stripe-length">—</dd>
+              <dt>Stripe thickness</dt><dd id="m-stripe-thick">—</dd>
+              <dt>Chevron length</dt><dd id="m-chevron">—</dd>
+            </dl>
+          </div>
+
+          <div class="block">
+            <h2>Lettering</h2>
+            <label class="field">
+              <span>Era</span>
+              <select id="era">
+                <option value="tos">Original Series (TOS)</option>
+                <option value="tng">Next Generation (TNG)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Ship name</span>
+              <select id="name-font"></select>
+            </label>
+            <label class="field">
+              <span>Registry and numbers</span>
+              <select id="registry-font"></select>
+            </label>
+            <p class="hint" id="font-name">Fonts</p>
+            <div class="row-actions" style="margin-top:8px">
+              <button type="button" class="ghost" id="name-font-btn">Load name font (.ttf / .otf)</button>
+              <button type="button" class="ghost" id="registry-font-btn">Load registry font (.ttf / .otf)</button>
+            </div>
+            <input id="name-font-file" type="file" accept=".ttf,.otf,font/ttf,font/otf" hidden>
+            <input id="registry-font-file" type="file" accept=".ttf,.otf,font/ttf,font/otf" hidden>
+            <p class="export-status" id="font-status" role="status"></p>
+            <p class="hint">Original Series (TOS) uses Helvetica for ship names and Amarillo USAF for registries. Next Generation (TNG) uses Federation Starfleet for both the name and the registry. Either face can be changed on its own, or replaced with a .ttf or .otf from this computer. Names and registries print in capitals.</p>
+          </div>
+        </section>
+
+        <section id="panel-images" role="tabpanel" aria-labelledby="tab-images" hidden>
+          <div class="block">
+            <h2>Custom art</h2>
+            <div id="image-drop" class="drop">
+              <strong>Drop PNG, SVG, or WebP</strong>
+              <span class="quiet">Logos, faction emblems, and other markings</span>
+              <div style="margin-top:10px">
+                <button type="button" class="primary" id="image-browse">Choose files</button>
+              </div>
+            </div>
+            <input id="image-input" type="file" accept=".png,.svg,.webp,image/png,image/svg+xml,image/webp" multiple hidden>
+            <div id="image-list" class="image-list" style="margin-top:10px"></div>
+            <p class="export-status" id="image-status" role="status"></p>
+            <p class="hint">Width and height stay locked together. Quantity repeats the mark. Allow 90° rotation lets the packer turn a copy if that fits the row better. Cut margin is shared with the ship marks.</p>
+          </div>
+        </section>
+
+        <section id="panel-sheet" role="tabpanel" aria-labelledby="tab-sheet" hidden>
+          <div class="block">
+            <h2>Sheet size</h2>
+            <div id="preset-grid" class="preset-grid"></div>
+            <div class="row-actions" style="margin-top:8px">
+              <button type="button" class="ghost" id="sheet-landscape" aria-pressed="false">Landscape</button>
+            </div>
+            <div id="custom-sheet-fields" hidden>
+              <div class="grid-2">
+                <label class="field"><span>Width</span><input id="custom-w" type="number" min="0.1" step="0.1" value="8"></label>
+                <label class="field"><span>Height</span><input id="custom-h" type="number" min="0.1" step="0.1" value="11"></label>
+              </div>
+              <label class="field"><span>Unit</span>
+                <select id="custom-sheet-unit">
+                  <option value="in">inches</option>
+                  <option value="mm">millimeters</option>
+                </select>
+              </label>
+            </div>
+            <p class="hint" id="sheet-note"></p>
+            <p class="hint">The full sheet maximum is 8×11 in. Custom sizes larger than that are reduced so the long side stays at most 11 in and the short side at most 8 in. Letter stays available as its own preset.</p>
+          </div>
+          <div class="block">
+            <h2>Spacing and plates</h2>
+            <div class="grid-2">
+              <label class="field"><span>Cut margin (mm)</span><input id="cut-margin" type="number" min="0" max="10" step="0.1" value="1.5"></label>
+              <label class="field"><span>Sheet margin (mm)</span><input id="sheet-margin" type="number" min="0" max="20" step="0.5" value="4"></label>
+            </div>
+            <div class="checks">
+              <label class="check"><input id="opt-group" type="checkbox" checked><span>Keep each ship together</span></label>
+              <label class="check"><input id="opt-calib" type="checkbox" checked><span>Calibration bar, 50 mm / 2 in</span></label>
+              <label class="check"><input id="opt-crop" type="checkbox" checked><span>Crop marks</span></label>
+              <label class="check"><input id="opt-underbase" type="checkbox" checked><span>Page 2 white underbase mask</span></label>
+            </div>
+            <label class="field"><span>Underbase bleed (mm)</span>
+              <input id="opt-bleed" type="number" min="0" max="1" step="0.05" value="0.15">
+            </label>
+            <p class="hint">The underbase is a solid black silhouette of every mark. Brent prints it as the opaque white plate on clear film. Bleed grows that mask slightly so the white ink sits under the color.</p>
+            <div class="row-actions">
+              <button type="button" class="ghost" id="repack">Repack</button>
+            </div>
+            <p class="export-status" id="sheet-status" role="status"></p>
+          </div>
+          <div class="block">
+            <h2>Estimated price</h2>
+            <div class="price-box" id="price-box">
+              <div class="price-row"><span id="price-tier">Quarter sheet</span><b id="price-print">$10.95</b></div>
+              <div class="price-row"><span>File setup</span><b id="price-setup">$10.00</b></div>
+              <div class="price-row price-total"><span>Estimated total</span><b id="price-total">$20.95</b></div>
+              <p class="hint">Reprints of an unchanged sheet pay the sheet price only.</p>
+            </div>
+          </div>
+          <div class="block" id="order-block">
+            <h2>Submit order</h2>
+            <p class="hint">Submit Order emails Brent the clean, full-size PDF, with the color sheet and the white underbase. You get a confirmation here, and he replies from brentdietrich@me.com with payment and turnaround. The print file is not offered as a download.</p>
+            <label class="field"><span>Customer name</span>
+              <input id="order-name" type="text" autocomplete="name" maxlength="80">
+            </label>
+            <label class="field"><span>Customer email</span>
+              <input id="order-email" type="email" autocomplete="email" maxlength="120">
+            </label>
+            <label class="field"><span>Notes <span class="quiet">(optional)</span></span>
+              <textarea id="order-notes" rows="3" maxlength="2000"></textarea>
+            </label>
+            <div class="row-actions">
+              <button type="button" class="primary" id="submit-order">Submit Order</button>
+              <button type="button" class="ghost" id="download-proof">Download Watermarked Proof (PNG)</button>
+            </div>
+            <p class="hint">The proof is a small watermarked PNG for your notes. It is too coarse to print as a decal.</p>
+            <p class="export-status" id="order-status" role="status"></p>
+          </div>
+        </section>
+      </aside>
+
+      <section class="stage-col">
+        <div class="stage-bar">
+          <div class="seg" role="group" aria-label="Preview background">
+            <button type="button" id="bg-white" data-bg="white">White</button>
+            <button type="button" id="bg-light" data-bg="light" aria-pressed="true">Light check</button>
+            <button type="button" id="bg-dark" data-bg="dark">Dark check</button>
+          </div>
+          <div class="seg" role="group" aria-label="Zoom">
+            <button type="button" id="zoom-fit">Fit sheet</button>
+            <button type="button" id="zoom-marks" aria-pressed="true">Fit marks</button>
+            <button type="button" id="zoom-actual">Actual size</button>
+          </div>
+          <label class="quiet">Zoom <input id="zoom-range" type="range" min="0.6" max="16" step="0.05" value="2"></label>
+        </div>
+        <div id="warnings"></div>
+        <div id="stage-scroll">
+          <div id="sheet-wrap"></div>
+        </div>
+        <div class="stage-foot">
+          <div class="seg">
+            <button type="button" id="page-prev" aria-label="Previous page">Prev</button>
+            <button type="button" id="page-label" disabled>1 / 1</button>
+            <button type="button" id="page-next" aria-label="Next page">Next</button>
+          </div>
+          <p class="quiet" id="stage-detail"></p>
+        </div>
+        <p class="foot-note">Rulers are in millimeters, with inch ticks in brass. Drag a block to place it, then Repack to auto-arrange again. Submit Order is the only thing that sends your sheet, and it goes to Brent as the print-ready PDF.</p>
+      </section>
+    </div>
+  </div>
+
+  <script src="js/vendor/opentype.min.js"></script>
+  <script src="js/vendor/pdf-lib.min.js"></script>
+  <script src="js/font-data.js"></script>
+  <script src="js/geometry.js"></script>
+  <script src="js/pack.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
