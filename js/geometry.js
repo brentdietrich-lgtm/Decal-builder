@@ -529,6 +529,18 @@
     return p.cmds;
   }
 
+  // Tail segment that narrows evenly from the full stripe thickness at x0
+  // (edges slanted by shearL) to a fine point on the centre line at xTip.
+  function taperSeg(x0, xTip, top, bot, shearL) {
+    var mid = (top + bot) / 2;
+    var p = new Path();
+    p.m(x0 + shearL, top);
+    p.l(xTip, mid);
+    p.l(x0, bot);
+    p.z();
+    return p.cmds;
+  }
+
   function buildPennant(opts) {
     var t = Math.max(opts.thickness, 0.15);
     var cap = opts.cap || t;
@@ -562,12 +574,12 @@
       var gapL = body0 + Math.max(0, (room - gapW) / 2);
       var gapR = Math.min(body1, gapL + gapW);
       if (gapL - body0 > 0.12) paths.push({ cmds: barSeg(body0, gapL, top, bot, shear, 0), fill: opts.stripe });
-      if (body1 - gapR > 0.12) paths.push({ cmds: barSeg(gapR, body1, top, bot, 0, shear), fill: opts.stripe });
+      if (body1 - gapR > 0.12) paths.push({ cmds: taperSeg(gapR, body1, top, bot, 0), fill: opts.stripe });
       var textX = gapL + Math.max(0, (gapR - gapL - inkW) / 2) - ink.minX;
       var baseline = cy + cap / 2;
       paths.push({ cmds: translateCmds(textCmds, textX, baseline), fill: opts.ink });
     } else {
-      paths.push({ cmds: barSeg(body0, body1, top, bot, shear, shear), fill: opts.stripe });
+      paths.push({ cmds: taperSeg(body0, body1, top, bot, shear), fill: opts.stripe });
     }
     var ccx = tipW + notch * 0.5 + shear * 0.42;
     var cres = crescentCmds(ccx, cy, cresR, cresR * 0.58, -Math.PI / 2 - 1.15, -Math.PI / 2 + 1.15);
