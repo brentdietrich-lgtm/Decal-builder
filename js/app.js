@@ -37,7 +37,8 @@
     customNameLabel: "",
     customRegistryLabel: "",
     placedByHand: false,
-    fresh: false
+    fresh: false,
+    sheetCount: 1
   };
 
   var drag = null;
@@ -598,10 +599,11 @@
       sheet.wPt.toFixed(2) + " × " + sheet.hPt.toFixed(2) + " pt." + (sheet.note ? " " + sheet.note : "");
     var price = Geo.sheetPrice(sheet);
     function dollars(n) { return "$" + n.toFixed(2); }
-    $("price-tier").textContent = price.tier;
-    $("price-print").textContent = dollars(price.print);
+    var count = sheetCountValue();
+    $("price-tier").textContent = price.tier + (count > 1 ? " × " + count : "");
+    $("price-print").textContent = dollars(Math.round(price.print * count * 100) / 100);
     $("price-setup").textContent = dollars(price.setup);
-    $("price-total").textContent = dollars(price.total);
+    $("price-total").textContent = dollars(Math.round((price.print * count + price.setup) * 100) / 100);
   }
 
   function contentBox(page) {
@@ -974,6 +976,13 @@
     return era === "tng" ? "Next Generation (TNG)" : "Original Series (TOS)";
   }
 
+  function sheetCountValue() {
+    var n = Math.floor(num(state.sheetCount, 1));
+    if (!isFinite(n) || n < 1) n = 1;
+    if (n > 50) n = 50;
+    return n;
+  }
+
   function shipScaleLabel(ship) {
     if (isKlingon(ship)) return Geo.klingonHeight(ship).toFixed(1) + " mm";
     return "1/" + Math.round(Geo.scaleOf(ship));
@@ -1001,7 +1010,8 @@
       }),
       imageCount: state.images.length,
       imageNames: state.images.map(function (img) { return img.name; }),
-      underbase: !!state.underbase
+      underbase: !!state.underbase,
+      sheetCount: sheetCountValue()
     };
   }
 
@@ -1137,6 +1147,7 @@
         customerEmail: email,
         notes: notes,
         pdfBase64: bytesToBase64(bytes),
+        sheetCount: sheetCountValue(),
         order: orderDetails()
       };
       var res = await fetch("/api/submit-order", {
@@ -1146,8 +1157,12 @@
       });
       var data = null;
       try { data = await res.json(); } catch (err) { data = null; }
-      if (res.ok && data && data.ok) {
-        status.textContent = data.message || "Order sent. Brent will reply from brentdietrich@me.com with payment and turnaround.";
+      if (res.ok && data && data.ok && data.checkoutUrl && /^https:\/\/(www\.)?littlemetalspaceships\.com\/cart\//.test(data.checkoutUrl)) {
+        status.textContent = data.message || "Order sent. Taking you to Shopify checkout…";
+        window.location.assign(data.checkoutUrl);
+        return;
+      } else if (res.ok && data && data.ok) {
+        status.textContent = "The order was received, but the checkout link was missing. Please contact Brent before paying.";
       } else {
         status.textContent = (data && data.error) || "The order was not sent. Nothing left this browser. Try again in a moment.";
       }
@@ -1351,6 +1366,18 @@
     $("submit-order").addEventListener("click", function () {
       submitOrder();
     });
+    var countInput = $("sheet-count");
+    if (countInput) {
+      countInput.addEventListener("input", function () {
+        state.sheetCount = countInput.value === "" ? 1 : Math.floor(num(countInput.value, 1));
+        renderSheetControls();
+      });
+      countInput.addEventListener("change", function () {
+        state.sheetCount = sheetCountValue();
+        countInput.value = String(state.sheetCount);
+        renderSheetControls();
+      });
+    }
     $("sheet-wrap").addEventListener("contextmenu", function (evt) { evt.preventDefault(); });
     $("sheet-wrap").addEventListener("dragstart", function (evt) { evt.preventDefault(); });
 

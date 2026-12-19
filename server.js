@@ -10,6 +10,15 @@ var MAX_BODY = 12 * 1024 * 1024;
 var MAX_PDF = 9 * 1024 * 1024;
 var TO = "brentdietrich@me.com";
 var SETUP = 10;
+var MAX_SHEET_COUNT = 50;
+
+var SHOPIFY_DEFAULTS = {
+  domain: "littlemetalspaceships.com",
+  quarter: "51274415145135",
+  half: "51274415177903",
+  full: "51274415210671",
+  setup: "51274415505583"
+};
 
 var MIME = {
   ".html": "text/html; charset=utf-8",
@@ -45,6 +54,71 @@ function priceFromTier(tier) {
   return null;
 }
 
+function tierKey(tier) {
+  var text = String(tier || "");
+  if (/quarter/i.test(text)) return "quarter";
+  if (/half/i.test(text)) return "half";
+  if (/full/i.test(text)) return "full";
+  return null;
+}
+
+function tierLabel(tier) {
+  var key = tierKey(tier);
+  return key === "quarter" ? "Quarter Sheet" : key === "half" ? "Half Sheet" : key === "full" ? "Full Sheet" : String(tier || "Sheet");
+}
+
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function makeOrderRef() {
+  var parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  var get = function (t) { return (parts.filter(function (p) { return p.type === t; })[0] || {}).value || ""; };
+  var alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  var suffix = "";
+  for (var i = 0; i < 4; i++) suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return "LMS-" + get("year") + get("month") + get("day") + "-" + suffix;
+}
+
+function shopifyConfig() {
+  var domain = String(process.env.SHOPIFY_STORE_DOMAIN || SHOPIFY_DEFAULTS.domain).replace(/^https?:\/\//, "").replace(/\/.*$/, "").trim();
+  var ids = {
+    quarter: String(process.env.SHOPIFY_VARIANT_QUARTER || SHOPIFY_DEFAULTS.quarter).trim(),
+    half: String(process.env.SHOPIFY_VARIANT_HALF || SHOPIFY_DEFAULTS.half).trim(),
+    full: String(process.env.SHOPIFY_VARIANT_FULL || SHOPIFY_DEFAULTS.full).trim(),
+    setup: String(process.env.SHOPIFY_VARIANT_SETUP || SHOPIFY_DEFAULTS.setup).trim()
+  };
+  var ok = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain) && Object.keys(ids).every(function (k) { return /^[0-9]{6,20}$/.test(ids[k]); });
+  return { domain: domain, ids: ids, ok: ok };
+}
+
+function shipSummary(order) {
+  var bits = order.ships.map(function (ship) { return ship.name + " " + ship.registry; });
+  if (order.imageCount) bits.push(order.imageCount + " custom image" + (order.imageCount === 1 ? "" : "s"));
+  var text = bits.join(", ") || "no ships listed";
+  if (text.length > 240) text = text.slice(0, 237).trim() + "...";
+  return text;
+}
+
+function buildCheckoutUrl(input, orderRef) {
+  var cfg = shopifyConfig();
+  if (!cfg.ok) return null;
+  var key = tierKey(input.order.tier);
+  if (!key) return null;
+  var count = input.sheetCount;
+  var note = "Custom Decal Order " + orderRef + " | " + tierLabel(input.order.tier) + " x" + count + " | " + shipSummary(input.order);
+  if (input.notes) {
+    var extra = input.notes.replace(/\s+/g, " ").trim();
+    if (extra.length > 300) extra = extra.slice(0, 297).trim() + "...";
+    if (extra) note += " | Notes: " + extra;
+  }
+  var params = new URLSearchParams();
+  params.set("checkout[email]", input.customerEmail);
+  params.set("note", note);
+  params.set("attributes[Decal_Order_Ref]", orderRef);
+  return "https://" + cfg.domain + "/cart/" + cfg.ids[key] + ":" + count + "," + cfg.ids.setup + ":1?" + params.toString();
+}
+
 function money(n) {
   return "$" + n.toFixed(2);
 }
@@ -76,6 +150,12 @@ function validateOrder(body) {
   var name = oneLine(body.customerName, 80);
   var email = oneLine(body.customerEmail, 120);
   var notes = cleanText(body.notes, 2000);
+  var sheetCount = 1;
+  var rawCount = body.sheetCount != null ? body.sheetCount : (body.order && typeof body.order === "object" ? body.order.sheetCount : null);
+  if (rawCount != null && rawCount !== "") {
+    sheetCount = Number(rawCount);
+    if (!Number.isInteger(sheetCount) || sheetCount < 1 || sheetCount > MAX_SHEET_COUNT) return { error: "The number of sheets must be a whole number from 1 to " + MAX_SHEET_COUNT + "." };
+  }
   if (!name) return { error: "Add your name so Brent knows who the sheet is for." };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Add an email address so Brent can reply." };
   var order = body.order;
@@ -116,6 +196,7 @@ function validateOrder(body) {
   if (!pdf) return { error: "The print file was missing or too large to send." };
   return {
     value: {
+      sheetCount: sheetCount,
       customerName: name,
       customerEmail: email,
       notes: notes,
@@ -140,8 +221,10 @@ function validateOrder(body) {
 function buildMessage(input, info) {
   var order = input.order;
   var print = priceFromTier(order.tier);
+  var count = input.sheetCount || 1;
   var lines = [
     "Print-ready PDF attached. It has no watermark.",
+    "Order reference: " + (input.orderRef || "(none)"),
     "Print at Actual size / 100%. Fit-to-page will change the decal size.",
     "",
     "Customer: " + input.customerName,
@@ -174,9 +257,11 @@ function buildMessage(input, info) {
   }
   lines.push("");
   lines.push("Estimated price:");
-  lines.push("Sheet price: " + money(print));
+  lines.push("Sheets: " + count);
+  lines.push("Sheet price: " + money(print) + (count > 1 ? " × " + count + " = " + money(round2(print * count)) : ""));
   lines.push("File setup: " + money(SETUP));
-  lines.push("Estimated total: " + money(Math.round((print + SETUP) * 100) / 100));
+  lines.push("Estimated total: " + money(round2(print * count + SETUP)) + " (before shipping)");
+  lines.push("The customer was sent to Shopify checkout for this amount. Match the Shopify order by the Decal_Order_Ref attribute.");
   lines.push("Reprints of an unchanged sheet pay the sheet price only.");
   if (info && info.pages) {
     lines.push("");
@@ -189,14 +274,16 @@ function buildMessage(input, info) {
 function buildEmail(input) {
   var info = pdfInfo(input.pdfBuffer);
   var print = priceFromTier(input.order.tier);
-  var total = money(Math.round((print + SETUP) * 100) / 100);
+  var count = input.sheetCount || 1;
+  var total = money(round2(print * count + SETUP));
+  var ref = input.orderRef || "";
   return {
     from: process.env.ORDER_FROM_EMAIL || "Little Metal Spaceships <onboarding@resend.dev>",
     to: [TO],
     reply_to: input.customerEmail,
-    subject: "Custom Decal Order - " + input.order.sheetLabel + " (" + total + ")",
+    subject: "Custom Decal Order " + ref + " - " + tierLabel(input.order.tier) + " (" + total + ")",
     text: buildMessage(input, info),
-    attachments: [{ filename: "LMS-decal-sheet.pdf", content: input.pdfBase64 }]
+    attachments: [{ filename: (ref || "LMS-decal-sheet") + ".pdf", content: input.pdfBase64 }]
   };
 }
 
@@ -357,9 +444,16 @@ async function handleOrder(req, res, opts, hits) {
     sendJson(res, 400, { ok: false, error: checked.error });
     return;
   }
+  var orderRef = makeOrderRef();
+  checked.value.orderRef = orderRef;
+  var checkoutUrl = buildCheckoutUrl(checked.value, orderRef);
+  if (!checkoutUrl) {
+    sendJson(res, 503, { ok: false, error: "Shopify checkout is not configured on the server yet. Nothing was sent and you have not been charged." });
+    return;
+  }
   var apiKey = opts.apiKey != null ? opts.apiKey : process.env.RESEND_API_KEY;
   if (!apiKey) {
-    sendJson(res, 503, { ok: false, error: "Orders are not sending yet because RESEND_API_KEY is not configured on the server. Nothing was emailed." });
+    sendJson(res, 503, { ok: false, error: "Online ordering is not open yet because order email delivery (RESEND_API_KEY) is not configured on the server. Nothing was emailed and you have not been charged." });
     return;
   }
   var from = opts.from || process.env.ORDER_FROM_EMAIL || "Little Metal Spaceships <onboarding@resend.dev>";
@@ -380,7 +474,9 @@ async function handleOrder(req, res, opts, hits) {
   }
   sendJson(res, 200, {
     ok: true,
-    message: "Order sent. Brent has the print-ready PDF and will reply from brentdietrich@me.com with payment and turnaround."
+    orderRef: orderRef,
+    checkoutUrl: checkoutUrl,
+    message: "Order " + orderRef + " sent. Taking you to Shopify checkout…"
   });
 }
 
@@ -403,5 +499,7 @@ module.exports = {
   validateOrder: validateOrder,
   buildEmail: buildEmail,
   priceFromTier: priceFromTier,
+  makeOrderRef: makeOrderRef,
+  buildCheckoutUrl: buildCheckoutUrl,
   TO: TO
 };

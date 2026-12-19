@@ -247,6 +247,9 @@
           </div>
           <div class="block">
             <h2>Estimated price</h2>
+            <label class="field sheet-count-field"><span>Number of sheets</span>
+              <input id="sheet-count" type="number" min="1" max="50" step="1" value="1" inputmode="numeric">
+            </label>
             <div class="price-box" id="price-box">
               <div class="price-row"><span id="price-tier">Quarter sheet</span><b id="price-print">$10.95</b></div>
               <div class="price-row"><span>File setup</span><b id="price-setup">$10.00</b></div>
@@ -265,7 +268,7 @@
               <textarea id="order-notes" rows="3" maxlength="2000"></textarea>
             </label>
             <div class="row-actions">
-              <button type="button" class="primary" id="submit-order">Submit Order</button>
+              <button type="button" class="primary" id="submit-order">Submit Order &amp; Checkout</button>
               <button type="button" class="ghost" id="download-proof">Download Watermarked Proof (PNG)</button>
             </div>
             <p class="export-status" id="order-status" role="status"></p>
