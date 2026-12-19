@@ -346,6 +346,7 @@ input[type="range"] { width: 100%; accent-color: var(--brass); }
 /* Era selector: prominent, outlined in the CTA brass (Brent's request). */
 #era-block {
   margin-top: 0;
+  margin-bottom: 2mm; /* gap before the Ships / Images / Sheet size tabs */
   padding: 10px 12px 12px;
   border: 1px solid rgba(224, 170, 106, 0.35);
   border-radius: 14px;
