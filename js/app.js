@@ -130,6 +130,12 @@
     return { name: "helvetica", registry: "amarillo" };
   }
 
+  // Era whose lettering style the Federation ships use (Klingon mode keeps the last TOS/TNG choice).
+  function letteringEra() {
+    if (state.era === "klingon") return state.lastFedEra === "tng" ? "tng" : "tos";
+    return state.era === "tng" ? "tng" : "tos";
+  }
+
   function eraId(era) {
     if (era === "klingon") return "klingon";
     return era === "tng" ? "tng" : "tos";
@@ -308,7 +314,7 @@
     var skipImageList = !!(opts && opts.skipImageList);
     state.placedByHand = false;
     state.built = state.ships.map(function (ship) {
-      return Geo.buildShip(ship, { name: nameFont, registry: registryFont, klingon: state.fonts.klingon });
+      return Geo.buildShip(ship, { name: nameFont, registry: registryFont, klingon: state.fonts.klingon, era: letteringEra() });
     });
     state.sheet = Geo.resolveSheet(sheetSpec());
     var reserve = state.calib ? Geo.CALIB_RESERVE : 0;
@@ -654,7 +660,8 @@
 
   function pathsMarkup(paths) {
     return paths.map(function (p) {
-      return '<path fill="' + esc(p.fill) + '" fill-rule="evenodd" d="' + Geo.cmdsToD(p.cmds) + '"/>';
+      var strokeAttr = p.stroke && p.strokeWidth > 0 ? '" stroke="' + esc(p.stroke) + '" stroke-width="' + p.strokeWidth + '" stroke-linejoin="round' : '';
+      return '<path fill="' + (p.outlineOnly ? 'none' : esc(p.fill)) + strokeAttr + '" fill-rule="evenodd" d="' + Geo.cmdsToD(p.cmds) + '"/>';
     }).join("");
   }
 

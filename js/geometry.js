@@ -359,7 +359,12 @@
     var dx = pad - minX;
     var dy = pad - minY;
     return {
-      paths: paths.map(function (p) { return { fill: p.fill, cmds: translateCmds(p.cmds, dx, dy) }; }),
+      paths: paths.map(function (p) {
+        var o = { fill: p.fill, cmds: translateCmds(p.cmds, dx, dy) };
+        if (p.stroke) { o.stroke = p.stroke; o.strokeWidth = p.strokeWidth; }
+        if (p.outlineOnly) o.outlineOnly = true;
+        return o;
+      }),
       w: maxX - minX + pad * 2,
       h: maxY - minY + pad * 2
     };
@@ -594,6 +599,58 @@
     return { paths: paths, length: length, thickness: t, chevron: tipW + notch };
   }
 
+  // TNG nacelle pennant, after Brent's reference "33 (A)": gold arrowhead tip
+  // with a dark outline, a short solid red head with a chevron-notched front,
+  // then two thin parallel red pinstripes running aft with an open gap between
+  // them, ending in matching slanted tips. Drawn with the forward end on the
+  // left; opts.mirror flips it for the port nacelle.
+  function buildTngPennant(opts) {
+    var t = Math.max(opts.thickness, 0.15);
+    var H = t * 1.7;
+    var stripe = opts.stripe;
+    var length = Math.max(opts.length, H * 8);
+    var ow = Math.max(0.05, H * 0.07);
+    var headL = H * 1.15;
+    var notch = H * 0.42;
+    var gapTip = H * 0.16;
+    var arrowL = H * 1.2;
+    var lineW = H * 0.2;
+    var aftBevel = H * 0.45;
+    var cy = H / 2 + ow * 2;
+    var top = cy - H / 2;
+    var bot = cy + H / 2;
+    var x0 = ow * 2;
+    var paths = [];
+    function poly(pts) {
+      var p = new Path();
+      p.m(pts[0][0], pts[0][1]);
+      for (var i = 1; i < pts.length; i++) p.l(pts[i][0], pts[i][1]);
+      p.z();
+      return p.cmds;
+    }
+    // Gold arrowhead pointing forward (left), dark outline.
+    var ax = x0 + arrowL;
+    paths.push({ cmds: poly([[x0, cy], [ax, top - ow], [ax - H * 0.28, cy], [ax, bot + ow]]), fill: "#1d1d1d" });
+    paths.push({ cmds: poly([[x0 + ow * 2.2, cy], [ax - ow * 1.2, top + ow * 0.6], [ax - H * 0.28 - ow * 0.6, cy], [ax - ow * 1.2, bot - ow * 0.6]]), fill: CRESCENT });
+    // Solid forward head: front edge notched to nest behind the arrowhead.
+    var hx0 = ax + gapTip;
+    var hx1 = hx0 + headL;
+    paths.push({ cmds: poly([[hx0 + notch, top], [hx1, top], [hx1, bot], [hx0 + notch, bot], [hx0, cy]]), fill: stripe });
+    // Twin pinstripes.
+    var px0 = hx1;
+    var px1 = x0 + length;
+    paths.push({ cmds: poly([[px0, top], [px1, top], [px1 - aftBevel, top + lineW], [px0, top + lineW]]), fill: stripe });
+    paths.push({ cmds: poly([[px0, bot - lineW], [px1 - aftBevel, bot - lineW], [px1, bot], [px0, bot]]), fill: stripe });
+    var out = paths;
+    if (opts.mirror) {
+      var w = px1 + ow * 2;
+      out = paths.map(function (pth) {
+        return { cmds: mapCmds(pth.cmds, function (x, y) { return [w - x, y]; }), fill: pth.fill };
+      });
+    }
+    return { paths: out, length: length, thickness: H, chevron: hx1 };
+  }
+
   function facePair(fontOrFonts) {
     if (fontOrFonts && fontOrFonts.name && fontOrFonts.registry) {
       return { name: fontOrFonts.name, registry: fontOrFonts.registry };
@@ -616,6 +673,19 @@
     return missing;
   }
 
+  var TNG_BLUE = "#3a4096";
+  var TNG_OUTLINE = "#c5413c";
+
+  // Red outline drawn behind the fill: a same-shape copy with a stroke, then the fill.
+  function outlinePaths(paths, stroke, width) {
+    var out = [];
+    for (var i = 0; i < paths.length; i++) {
+      out.push({ cmds: paths[i].cmds, fill: stroke, stroke: stroke, strokeWidth: width, outlineOnly: true });
+    }
+    for (var j = 0; j < paths.length; j++) out.push(paths[j]);
+    return out;
+  }
+
   function buildShip(ship, fontOrFonts) {
     if (ship && ship.kind === "klingon") {
       var kf = fontOrFonts && fontOrFonts.klingon ? fontOrFonts.klingon : null;
@@ -631,6 +701,11 @@
     var curveKey = RATIOS.curves[ship.curve] ? ship.curve : "hull";
     var curve = RATIOS.curves[curveKey];
     var ink = inkHex(ship);
+    var era = (fontOrFonts && fontOrFonts.era) || ship.era || "tos";
+    // TNG default look: saucer name and saucer registries in Starfleet blue
+    // with a red outline. Choosing another ink swatch overrides it.
+    var tngStyle = era === "tng" && (!ship.ink || ship.ink === "black");
+    var saucerInk = tngStyle ? TNG_BLUE : ink;
     var stripe = stripeHex(ship);
     var marks = ship.marks || {};
     var name = (ship.name || "").trim().toUpperCase();
@@ -721,15 +796,37 @@
     if (marks.top && (nameLayout || regLayout)) {
       var topKind = nameLayout && regLayout ? "saucer" : (nameLayout ? "name" : "registry-top");
       var topLabel = nameLayout && regLayout ? who + " · saucer name and registry" : (nameLayout ? who + " · saucer name" : who + " · saucer registry");
-      pieces.push(piece(sid + ":" + topKind, topKind, topLabel, saucerPaths(nameLayout, regLayout, nameCap, ink), 0.1));
+      var topPaths = saucerPaths(nameLayout, regLayout, nameCap, saucerInk);
+      if (tngStyle) topPaths = outlinePaths(topPaths, TNG_OUTLINE, nameCap * 0.2);
+      pieces.push(piece(sid + ":" + topKind, topKind, topLabel, topPaths, 0.1 + (tngStyle ? nameCap * 0.1 : 0)));
     }
     if (marks.bottom && botLayout) {
-      pieces.push(piece(sid + ":registry-bottom", "registry-bottom", who + " · bottom saucer registry", [{ cmds: botLayout.cmds, fill: ink }], 0.1));
+      var botPaths = [{ cmds: botLayout.cmds, fill: saucerInk }];
+      if (tngStyle) botPaths = outlinePaths(botPaths, TNG_OUTLINE, nameCap * 0.2);
+      pieces.push(piece(sid + ":registry-bottom", "registry-bottom", who + " · bottom saucer registry", botPaths, 0.1 + (tngStyle ? nameCap * 0.1 : 0)));
     }
 
     var wantPennant = !!(marks.pennants && stripe && pennant);
     var wantNacelle = !!(marks.nacelles && nacStraight);
-    if (wantPennant) {
+    if (wantPennant && era === "tng") {
+      // TNG: twin-pinstripe pennants (reference 33 (A)). The nacelle registry
+      // is not cut into the stripes; it prints as its own line beside them.
+      if (nacelles === 2) {
+        var tngOpp = buildTngPennant({ length: stripeMin, thickness: stripeThk, stripe: stripe, mirror: true });
+        pieces.push(piece(sid + ":pennant-opposite", "pennant-opposite", who + " · port nacelle pennant", tngOpp.paths, 0.1));
+      }
+      var tngPen = buildTngPennant({ length: stripeMin, thickness: stripeThk, stripe: stripe });
+      pieces.push(piece(sid + ":pennant", "pennant", who + " · nacelle pennant", tngPen.paths, 0.1));
+      metrics.stripeLenMm = tngPen.length;
+      metrics.chevronMm = tngPen.chevron;
+      if (wantNacelle) {
+        if (nacelles === 2) {
+          var tngTurn = rotate180Cmds(nacStraight.cmds, nacStraight.width, nacCap);
+          pieces.push(piece(sid + ":nacelle-opposite", "nacelle-opposite", who + " · nacelle registry, rotated 180°", [{ cmds: tngTurn, fill: ink }], 0.1));
+        }
+        pieces.push(piece(sid + ":nacelle", "nacelle", who + " · nacelle registry", [{ cmds: nacStraight.cmds, fill: ink }], 0.1));
+      }
+    } else if (wantPennant) {
       if (nacelles === 2) {
         var turned = buildPennant({
           length: stripeMin,

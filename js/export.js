@@ -191,9 +191,22 @@
       for (var p = 0; p < g.paths.length; p++) {
         var col = mask ? [0, 0, 0] : rgbOf(g.paths[p].fill);
         var local = [PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(1, 0, 0, 1, g.x, g.y)];
+        var pp = g.paths[p];
         if (!mask) local.push(PDFLib.setFillingRgbColor(col[0], col[1], col[2]));
-        local = local.concat(pathOps(g.paths[p].cmds));
-        local.push(mask && bleedMm > 0 ? fillStrokeOp() : fillOp(true));
+        local = local.concat(pathOps(pp.cmds));
+        if (pp.stroke && pp.strokeWidth > 0) {
+          var sw = pp.strokeWidth + (mask ? Math.max(0, bleedMm || 0) * 2 : 0);
+          var sc = mask ? [0, 0, 0] : rgbOf(pp.stroke);
+          local.push(PDFLib.setStrokingRgbColor(sc[0], sc[1], sc[2]));
+          local.push(PDFLib.setLineWidth(sw));
+          local.push(PDFLib.setLineJoin(PDFLib.LineJoinStyle.Round));
+          local.push(PDFLib.setLineCap(PDFLib.LineCapStyle.Round));
+          local.push(pp.outlineOnly ? PDFLib.stroke() : PDFLib.PDFOperator.of(PDFLib.PDFOperatorNames.FillEvenOddAndStroke, []));
+        } else if (pp.outlineOnly) {
+          local.push(PDFLib.PDFOperator.of(PDFLib.PDFOperatorNames.EndPath, []));
+        } else {
+          local.push(mask && bleedMm > 0 ? fillStrokeOp() : fillOp(true));
+        }
         local.push(PDFLib.popGraphicsState());
         pushAll(page, local);
       }
@@ -270,7 +283,9 @@
       var dAll = [];
       for (var p = 0; p < g.paths.length; p++) {
         var d = root.LMSGeo.cmdsToD(g.paths[p].cmds);
-        dAll.push('<path fill="' + esc(g.paths[p].fill) + '" fill-rule="evenodd" d="' + d + '"/>');
+        var sp = g.paths[p];
+        var strokeAttr = sp.stroke && sp.strokeWidth > 0 ? ' stroke="' + esc(sp.stroke) + '" stroke-width="' + sp.strokeWidth + '" stroke-linejoin="round"' : '';
+        dAll.push('<path fill="' + (sp.outlineOnly ? 'none' : esc(sp.fill)) + '" fill-rule="evenodd"' + strokeAttr + ' d="' + d + '"/>');
       }
       out.push('<g transform="translate(' + round(g.x) + ' ' + round(g.y) + ')">' + dAll.join("") + "</g>");
     }
