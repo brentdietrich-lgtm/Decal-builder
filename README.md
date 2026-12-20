@@ -30,7 +30,7 @@ Custom width and height keep their aspect ratio and are reduced until the long s
 
 Landscape swaps the two sides of a named preset. On a custom size it swaps the numbers you typed, then the same 8×11 cap applies.
 
-The Sheet panel shows an estimated price for the size you picked. A quarter sheet (4×6 in or A6) is $10.95, a half sheet (A5 or 5×7 in) is $19.95, and a full sheet (8×11 in, 8.5×11 in, or a larger custom size) is $29.95. Each estimate adds a $10.00 file setup fee. Reprints of an unchanged sheet pay the sheet price only.
+The Sheet panel shows an estimated price for the size you picked. A quarter sheet (4×6 in or A6) is $10.95, a half sheet (A5 or 5×7 in) is $19.95, and a full sheet (8×11 in, 8.5×11 in, or a larger custom size) is $29.95. Orders placed through the Custom Decal Builder have no file setup fee, so the estimate is the sheet price times the number of sheets.
 
 ## Ships
 

@@ -9,7 +9,8 @@ var ROOT = __dirname;
 var MAX_BODY = 12 * 1024 * 1024;
 var MAX_PDF = 9 * 1024 * 1024;
 var TO = "brentdietrich@me.com";
-var SETUP = 10;
+var SETUP = 0; // Builder orders have no file setup fee.
+
 var MAX_SHEET_COUNT = 50;
 
 var SHOPIFY_DEFAULTS = {
@@ -17,7 +18,6 @@ var SHOPIFY_DEFAULTS = {
   quarter: "51274415145135",
   half: "51274415177903",
   full: "51274415210671",
-  setup: "51274415505583"
 };
 
 var MIME = {
@@ -86,7 +86,6 @@ function shopifyConfig() {
     quarter: String(process.env.SHOPIFY_VARIANT_QUARTER || SHOPIFY_DEFAULTS.quarter).trim(),
     half: String(process.env.SHOPIFY_VARIANT_HALF || SHOPIFY_DEFAULTS.half).trim(),
     full: String(process.env.SHOPIFY_VARIANT_FULL || SHOPIFY_DEFAULTS.full).trim(),
-    setup: String(process.env.SHOPIFY_VARIANT_SETUP || SHOPIFY_DEFAULTS.setup).trim()
   };
   var ok = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain) && Object.keys(ids).every(function (k) { return /^[0-9]{6,20}$/.test(ids[k]); });
   return { domain: domain, ids: ids, ok: ok };
@@ -116,7 +115,7 @@ function buildCheckoutUrl(input, orderRef) {
   params.set("checkout[email]", input.customerEmail);
   params.set("note", note);
   params.set("attributes[Decal_Order_Ref]", orderRef);
-  return "https://" + cfg.domain + "/cart/" + cfg.ids[key] + ":" + count + "," + cfg.ids.setup + ":1?" + params.toString();
+  return "https://" + cfg.domain + "/cart/" + cfg.ids[key] + ":" + count + "?" + params.toString();
 }
 
 function money(n) {
@@ -259,10 +258,8 @@ function buildMessage(input, info) {
   lines.push("Estimated price:");
   lines.push("Sheets: " + count);
   lines.push("Sheet price: " + money(print) + (count > 1 ? " × " + count + " = " + money(round2(print * count)) : ""));
-  lines.push("File setup: " + money(SETUP));
-  lines.push("Estimated total: " + money(round2(print * count + SETUP)) + " (before shipping)");
+  lines.push("Estimated total: " + money(round2(print * count + SETUP)) + " (before shipping, no setup fee)");
   lines.push("The customer was sent to Shopify checkout for this amount. Match the Shopify order by the Decal_Order_Ref attribute.");
-  lines.push("Reprints of an unchanged sheet pay the sheet price only.");
   if (info && info.pages) {
     lines.push("");
     lines.push("PDF pages: " + info.pages + (info.w ? ". Media box: " + info.w.toFixed(2) + " × " + info.h.toFixed(2) + " pt." : "."));

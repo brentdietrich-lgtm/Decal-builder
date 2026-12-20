@@ -1026,7 +1026,7 @@
       else { tier = "Full sheet"; print = 29.95; }
       tier += " · custom";
     }
-    var setup = 10;
+    var setup = 0; // Custom Decal Builder orders have no file setup fee.
     return { tier: tier, print: print, setup: setup, total: Math.round((print + setup) * 100) / 100 };
   }
 

@@ -602,8 +602,7 @@
     var count = sheetCountValue();
     $("price-tier").textContent = price.tier + (count > 1 ? " × " + count : "");
     $("price-print").textContent = dollars(Math.round(price.print * count * 100) / 100);
-    $("price-setup").textContent = dollars(price.setup);
-    $("price-total").textContent = dollars(Math.round((price.print * count + price.setup) * 100) / 100);
+    $("price-total").textContent = dollars(Math.round(price.print * count * 100) / 100);
   }
 
   function contentBox(page) {
