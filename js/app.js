@@ -885,7 +885,10 @@
     }
     if (!naturalW || !naturalH) throw new Error(name + " has no readable size.");
     var aspect = naturalW / naturalH;
-    var widthMm = 20;
+    // Default new uploads to fit within 4 mm × 4 mm (the max that fits on the side of a ship), keeping aspect ratio.
+    var maxMm = 4;
+    var widthMm = aspect >= 1 ? maxMm : maxMm * aspect;
+    var heightMm = aspect >= 1 ? maxMm / aspect : maxMm;
     return {
       id: uid(),
       name: name,
@@ -896,7 +899,7 @@
       aspect: aspect,
       pngBytes: pngBytes,
       widthMm: widthMm,
-      heightMm: widthMm / aspect,
+      heightMm: heightMm,
       qty: 1,
       allowRotate: false
     };
