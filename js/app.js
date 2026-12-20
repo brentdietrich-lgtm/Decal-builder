@@ -74,6 +74,8 @@
       ink: "black",
       inkHex: "#141414",
       stripe: "red",
+      styleEra: state.era === "tng" ? "tng" : (state.era === "klingon" && state.lastFedEra === "tng" ? "tng" : "tos"),
+      styleLocked: false,
       curve: "hull",
       artwork: 100,
       marks: { top: true, bottom: true, nacelles: true, secondary: true, pennants: true }
@@ -146,6 +148,79 @@
     return !!ship && ship.kind === "klingon";
   }
 
+  // ---------- Per-ship style (Lock style) ----------
+  // Every Federation ship remembers its own lettering era (styleEra: tos | tng),
+  // so locked ships can keep TOS, TNG, or Klingon styling while the Era selector
+  // moves on to choose the style for the next ship.
+  function shipStyle(ship) {
+    if (!ship) return letteringEra();
+    if (isKlingon(ship)) return "klingon";
+    return ship.styleEra === "tng" ? "tng" : "tos";
+  }
+
+  function isStyleLocked(ship) {
+    return !!ship && ship.styleLocked === true;
+  }
+
+  function shortEraLabel(era) {
+    if (era === "klingon") return "Klingon";
+    return era === "tng" ? "TNG" : "TOS";
+  }
+
+  // Give every ship an explicit style. Ships saved before Lock style existed
+  // take the sheet's lettering era, which is how they were drawn.
+  function normalizeShipStyles() {
+    var fallback = letteringEra();
+    state.ships.forEach(function (ship) {
+      if (!ship) return;
+      ship.styleLocked = ship.styleLocked === true;
+      if (!isKlingon(ship) && ship.styleEra !== "tos" && ship.styleEra !== "tng") ship.styleEra = fallback;
+    });
+  }
+
+  // Unlocked Federation ships follow a TOS/TNG change, as the whole sheet did before.
+  function applyStyleToUnlocked(era) {
+    if (era !== "tos" && era !== "tng") return;
+    state.ships.forEach(function (ship) {
+      if (ship && !isKlingon(ship) && !isStyleLocked(ship)) ship.styleEra = era;
+    });
+  }
+
+  function setFedFonts(era) {
+    var pair = eraDefaults(era === "tng" ? "tng" : "tos");
+    state.nameFontId = pair.name;
+    state.registryFontId = pair.registry;
+    state.customNameFont = null;
+    state.customRegistryFont = null;
+    state.customNameLabel = "";
+    state.customRegistryLabel = "";
+  }
+
+  // Era selector changed while the selected ship is locked: only choose the
+  // style for the next ship. No existing ship or the selection changes.
+  function chooseNextEra(era) {
+    if (state.era === "tos" || state.era === "tng") state.lastFedEra = state.era;
+    state.era = eraId(era);
+    if (state.era !== "klingon") {
+      state.lastFedEra = state.era;
+      setFedFonts(state.era);
+    }
+  }
+
+  function toggleStyleLock(id) {
+    var ship = null;
+    for (var i = 0; i < state.ships.length; i++) if (state.ships[i].id === id) ship = state.ships[i];
+    if (!ship) return;
+    normalizeShipStyles();
+    if (!isStyleLocked(ship) && !isKlingon(ship)) {
+      // Lock the style exactly as it is drawn right now.
+      ship.styleEra = shipStyle(ship);
+    }
+    ship.styleLocked = !isStyleLocked(ship);
+  }
+
+  var LOCK_SVG = '<svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path class="lock-shackle" d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="5" y="10" width="14" height="10" rx="2.2" fill="currentColor"/></svg>';
+
   function makeKlingon(text) {
     var ship = makeShip(text || "IKS KRONOS", "");
     ship.kind = "klingon";
@@ -170,14 +245,13 @@
         state.lastFedEra = state.era === "tng" ? "tng" : "tos";
         state.era = "klingon";
       }
-    } else if (state.era === "klingon") {
-      var back = state.lastFedEra === "tng" ? "tng" : "tos";
-      var pair = eraDefaults(back);
-      state.era = back;
-      state.nameFontId = pair.name;
-      state.registryFontId = pair.registry;
-      state.customNameFont = null;
-      state.customRegistryFont = null;
+    } else {
+      var back = sel.styleEra === "tng" || sel.styleEra === "tos" ? sel.styleEra : (state.era === "klingon" ? (state.lastFedEra === "tng" ? "tng" : "tos") : state.era);
+      if (state.era !== back) {
+        state.era = back;
+        state.lastFedEra = back;
+        setFedFonts(back);
+      }
     }
   }
 
@@ -318,13 +392,22 @@
   }
 
   function rebuild(opts) {
+    normalizeShipStyles();
     var nameFont = activeNameFont();
     var registryFont = activeRegistryFont();
     if (!nameFont || !registryFont) return;
     var skipImageList = !!(opts && opts.skipImageList);
     state.placedByHand = false;
     state.built = state.ships.map(function (ship) {
-      return Geo.buildShip(ship, { name: nameFont, registry: registryFont, klingon: state.fonts.klingon, era: letteringEra() });
+      var era = shipStyle(ship);
+      var nf = nameFont, rf = registryFont;
+      if (!isKlingon(ship) && era !== letteringEra()) {
+        // A ship whose locked era differs from the current Federation lettering uses that era's fonts.
+        var pair = eraDefaults(era);
+        nf = state.fonts[pair.name] || nameFont;
+        rf = state.fonts[pair.registry] || registryFont;
+      }
+      return Geo.buildShip(ship, { name: nf, registry: rf, klingon: state.fonts.klingon, era: era });
     });
     state.sheet = Geo.resolveSheet(sheetSpec());
     var reserve = state.calib ? Geo.CALIB_RESERVE : 0;
@@ -365,10 +448,16 @@
       var meta = isKlingon(ship)
         ? "Klingon · " + Geo.klingonHeight(ship).toFixed(1) + " mm × " + Geo.klingonCopies(ship) + (Geo.klingonOrientation(ship) === "sideways" ? " · sideways" : "")
         : esc(ship.registry || "No registry") + " · 1/" + Math.round(scale) + " · " + esc(cls.name);
+      var locked = isStyleLocked(ship);
+      var styleName = isKlingon(ship) ? "Klingon" : shortEraLabel(shipStyle(ship));
+      if (!isKlingon(ship)) meta = styleName + " · " + meta;
+      if (locked) meta += " · style locked";
+      var who = esc(ship.name || "Untitled");
       return '<article class="ship-row' + on + '" data-id="' + esc(ship.id) + '">' +
         '<button type="button" class="link" data-act="select"><div class="ship-name">' + esc(ship.name || "Untitled") + '</div>' +
         '<div class="ship-meta">' + meta + "</div></button>" +
         '<div class="icon-buttons">' +
+        '<button type="button" class="lock-btn' + (locked ? " is-locked" : "") + '" data-act="lock" aria-pressed="' + locked + '" aria-label="' + (locked ? "Unlock" : "Lock") + " style for " + who + '" title="' + (locked ? "Unlock style" : "Lock style") + '">' + LOCK_SVG + '</button>' +
         '<button type="button" data-act="up" aria-label="Move up">↑</button>' +
         '<button type="button" data-act="down" aria-label="Move down">↓</button>' +
         '<button type="button" data-act="dup" aria-label="Duplicate">Dup</button>' +
@@ -427,6 +516,33 @@
     if (el) el.hidden = !!hidden;
   }
 
+  function renderStyleLock() {
+    var btn = $("lock-style");
+    if (!btn) return;
+    var ship = selectedShip();
+    var locked = isStyleLocked(ship);
+    btn.disabled = !ship;
+    btn.setAttribute("aria-pressed", locked ? "true" : "false");
+    btn.classList.toggle("is-locked", locked);
+    var label = $("lock-style-label");
+    if (label) label.textContent = locked ? "Unlock style" : "Lock style";
+    var hint = $("era-lock-hint");
+    if (!hint) return;
+    var text = "";
+    if (locked) {
+      var mine = shipStyle(ship);
+      var who = isKlingon(ship) ? "This Klingon marking" : "This ship";
+      if (mine !== state.era) {
+        var nextName = state.era === "klingon" ? "Klingon marking" : shortEraLabel(state.era) + " ship";
+        text = who + " stays " + shortEraLabel(mine) + " (style locked). Add ship adds a " + nextName + ".";
+      } else {
+        text = "Style locked: changing Era won't change " + (isKlingon(ship) ? "this marking" : "this ship") + ".";
+      }
+    }
+    hint.textContent = text;
+    hint.hidden = !text;
+  }
+
   function renderKlingonMode(ship) {
     var k = isKlingon(ship);
     ["fed-registry-field", "fed-caps-hint", "fed-class-scale", "class-note", "fed-stripe-field", "fed-marks", "fed-pennant-hint", "fed-curve-field", "fed-size-field", "fed-size-hint"].forEach(function (id) {
@@ -439,7 +555,14 @@
     setHidden("klingon-fields", !k);
     var klingonEra = state.era === "klingon";
     if ($("fleet-heading")) $("fleet-heading").textContent = klingonEra ? "Klingon markings on this sheet" : "Fleet on this sheet";
-    if ($("add-ship")) $("add-ship").textContent = klingonEra ? "Add Klingon marking" : "Add ship";
+    if ($("add-ship")) {
+      var selLocked = isStyleLocked(selectedShip());
+      var differs = selLocked && shipStyle(selectedShip()) !== state.era;
+      $("add-ship").textContent = differs
+        ? (klingonEra ? "Add Klingon marking" : "Add " + shortEraLabel(state.era) + " ship")
+        : (klingonEra ? "Add Klingon marking" : "Add ship");
+    }
+    renderStyleLock();
     if ($("editor-heading")) $("editor-heading").textContent = k ? "Selected Klingon marking" : "Selected ship";
     if ($("ship-name-label")) $("ship-name-label").textContent = k ? "Klingon text" : "Ship name";
     if (!k) return;
@@ -1206,9 +1329,13 @@
         state.ships.splice(idx, 1);
         if (state.selectedId === id) state.selectedId = state.ships.length ? state.ships[Math.max(0, idx - 1)].id : null;
         syncEraToSelection();
+      } else if (act === "lock") {
+        toggleStyleLock(id);
       } else if (act === "dup") {
         var copy = JSON.parse(JSON.stringify(state.ships[idx]));
         copy.id = uid();
+        // A duplicate starts unlocked so its era can be changed freely.
+        copy.styleLocked = false;
         state.ships.splice(idx + 1, 0, copy);
         state.selectedId = copy.id;
         syncEraToSelection();
@@ -1277,7 +1404,21 @@
     });
 
     $("era").addEventListener("change", function () {
-      applyEra($("era").value);
+      var next = eraId($("era").value);
+      normalizeShipStyles();
+      if (isStyleLocked(selectedShip())) {
+        // Locked selection: keep every ship as it is; the Era choice is for the next ship.
+        chooseNextEra(next);
+      } else {
+        applyEra(next);
+        applyStyleToUnlocked(next);
+      }
+      rebuild();
+    });
+    if ($("lock-style")) $("lock-style").addEventListener("click", function () {
+      var ship = selectedShip();
+      if (!ship) return;
+      toggleStyleLock(ship.id);
       rebuild();
     });
     $("name-font").addEventListener("change", function () {
@@ -1538,7 +1679,9 @@
       state.selectedId = state.ships[0].id;
     }
     if (!selectedShip() && state.ships.length) state.selectedId = state.ships[0].id;
+    normalizeShipStyles();
     if (state.era === "klingon" || isKlingon(selectedShip())) syncSelectionToEra();
+    else syncEraToSelection();
     bind();
     rebuild();
     $("boot").classList.add("is-hidden");
