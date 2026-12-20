@@ -14,6 +14,26 @@
     ];
   }
 
+  // Black / near-black ink needs no white underbase. A color counts as black
+  // when it is dark and neutral (no strong hue), so reds, golds and whites
+  // are never treated as black. Known blacks: #141414 (Black ink), #161616
+  // (black stripes), #1d1d1d (TNG arrowhead outline), #1a1a1a, #000.
+  function isBlackColor(hex) {
+    if (hex == null) return true; // missing fill defaults to black
+    var h = String(hex).trim().toLowerCase();
+    if (h === "black") return true;
+    if (h === "none" || h === "transparent") return false;
+    h = h.replace("#", "");
+    if (h.length === 3 || h.length === 4) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    if (!/^[0-9a-f]{6}([0-9a-f]{2})?$/.test(h)) return false;
+    var r = parseInt(h.slice(0, 2), 16);
+    var g = parseInt(h.slice(2, 4), 16);
+    var b = parseInt(h.slice(4, 6), 16);
+    var hi = Math.max(r, g, b);
+    var lo = Math.min(r, g, b);
+    return hi <= 64 && hi - lo <= 24;
+  }
+
   function pathOps(cmds) {
     var PDFLib = root.PDFLib;
     var ops = [];
@@ -185,18 +205,41 @@
       ops.push(PDFLib.setLineCap(PDFLib.LineCapStyle.Round));
     }
     pushAll(page, ops);
+    var bleed = Math.max(0, bleedMm || 0);
     for (var i = 0; i < graphics.length; i++) {
       var g = graphics[i];
       if (g.kind !== "paths") continue;
       for (var p = 0; p < g.paths.length; p++) {
-        var col = mask ? [0, 0, 0] : rgbOf(g.paths[p].fill);
-        var local = [PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(1, 0, 0, 1, g.x, g.y)];
         var pp = g.paths[p];
-        if (!mask) local.push(PDFLib.setFillingRgbColor(col[0], col[1], col[2]));
+        var hasStroke = !!(pp.stroke && pp.strokeWidth > 0);
+        if (mask) {
+          // Page 2 underbase: skip anything printed in black ink.
+          var fillOn = !pp.outlineOnly && !isBlackColor(pp.fill);
+          var strokeOn = hasStroke && !isBlackColor(pp.stroke);
+          if (!fillOn && !strokeOn) continue;
+          var m = [PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(1, 0, 0, 1, g.x, g.y)];
+          m = m.concat(pathOps(pp.cmds));
+          if (strokeOn) {
+            m.push(PDFLib.setStrokingRgbColor(0, 0, 0));
+            m.push(PDFLib.setLineWidth(pp.strokeWidth + bleed * 2));
+            m.push(PDFLib.setLineJoin(PDFLib.LineJoinStyle.Round));
+            m.push(PDFLib.setLineCap(PDFLib.LineCapStyle.Round));
+            m.push(fillOn ? PDFLib.PDFOperator.of(PDFLib.PDFOperatorNames.FillEvenOddAndStroke, []) : PDFLib.stroke());
+          } else if (fillOn) {
+            // Non-black fill with no stroke, or with a black stroke: fill (plus bleed) only.
+            m.push(bleed > 0 ? fillStrokeOp() : fillOp(true));
+          }
+          m.push(PDFLib.popGraphicsState());
+          pushAll(page, m);
+          continue;
+        }
+        var col = rgbOf(pp.fill);
+        var local = [PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(1, 0, 0, 1, g.x, g.y)];
+        local.push(PDFLib.setFillingRgbColor(col[0], col[1], col[2]));
         local = local.concat(pathOps(pp.cmds));
         if (pp.stroke && pp.strokeWidth > 0) {
-          var sw = pp.strokeWidth + (mask ? Math.max(0, bleedMm || 0) * 2 : 0);
-          var sc = mask ? [0, 0, 0] : rgbOf(pp.stroke);
+          var sw = pp.strokeWidth;
+          var sc = rgbOf(pp.stroke);
           local.push(PDFLib.setStrokingRgbColor(sc[0], sc[1], sc[2]));
           local.push(PDFLib.setLineWidth(sw));
           local.push(PDFLib.setLineJoin(PDFLib.LineJoinStyle.Round));
@@ -205,7 +248,7 @@
         } else if (pp.outlineOnly) {
           local.push(PDFLib.PDFOperator.of(PDFLib.PDFOperatorNames.EndPath, []));
         } else {
-          local.push(mask && bleedMm > 0 ? fillStrokeOp() : fillOp(true));
+          local.push(fillOp(true));
         }
         local.push(PDFLib.popGraphicsState());
         pushAll(page, local);
@@ -275,7 +318,7 @@
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
-  function pathsSvg(graphics) {
+  function pathsSvg(graphics, mask) {
     var out = [];
     for (var i = 0; i < graphics.length; i++) {
       var g = graphics[i];
@@ -284,7 +327,17 @@
       for (var p = 0; p < g.paths.length; p++) {
         var d = root.LMSGeo.cmdsToD(g.paths[p].cmds);
         var sp = g.paths[p];
-        var strokeAttr = sp.stroke && sp.strokeWidth > 0 ? ' stroke="' + esc(sp.stroke) + '" stroke-width="' + sp.strokeWidth + '" stroke-linejoin="round"' : '';
+        var hasStroke = !!(sp.stroke && sp.strokeWidth > 0);
+        if (mask) {
+          // Underbase: leave out anything printed in black ink.
+          var fillOn = !sp.outlineOnly && !isBlackColor(sp.fill);
+          var strokeOn = hasStroke && !isBlackColor(sp.stroke);
+          if (!fillOn && !strokeOn) continue;
+          var mStroke = strokeOn ? ' stroke="#000000" stroke-width="' + sp.strokeWidth + '" stroke-linejoin="round"' : '';
+          dAll.push('<path fill="' + (fillOn ? '#000000' : 'none') + '" fill-rule="evenodd"' + mStroke + ' d="' + d + '"/>');
+          continue;
+        }
+        var strokeAttr = hasStroke ? ' stroke="' + esc(sp.stroke) + '" stroke-width="' + sp.strokeWidth + '" stroke-linejoin="round"' : '';
         dAll.push('<path fill="' + (sp.outlineOnly ? 'none' : esc(sp.fill)) + '" fill-rule="evenodd"' + strokeAttr + ' d="' + d + '"/>');
       }
       out.push('<g transform="translate(' + round(g.x) + ' ' + round(g.y) + ')">' + dAll.join("") + "</g>");
@@ -308,10 +361,7 @@
     }
     var w = round(src.wMm);
     var h = round(src.hMm);
-    var body = pathsSvg(graphics) + images.join("");
-    if (mask) {
-      body = body.replace(/fill="#[0-9a-fA-F]{3,8}"/g, 'fill="#000000"');
-    }
+    var body = pathsSvg(graphics, mask) + images.join("");
     return '<?xml version="1.0" encoding="UTF-8"?>\n' +
       '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' + w + 'mm" height="' + h + 'mm" viewBox="0 0 ' + w + ' ' + h + '">' +
       body + "</svg>";

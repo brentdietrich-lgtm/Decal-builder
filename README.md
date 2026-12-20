@@ -56,7 +56,7 @@ Drop PNG, SVG, or WebP files on the Images tab. Set width or height in millimete
 
 **Download Watermarked Proof (PNG)** saves a low-resolution reference. The long edge is at most 600 px.
 
-**Submit Order** asks for the customer’s name, email, and optional notes, then emails brentdietrich@me.com. The message includes the sheet size, tier, era, scale, ship list, custom-image count, and the price breakdown, and it attaches the unwatermarked PDF. Page 1 is the color artwork. Page 2, when the underbase option is on, is a solid black mask for an opaque white plate. Crop marks and the calibration bar stay on the color page. The customer’s email is the reply-to address.
+**Submit Order** asks for the customer’s name, email, and optional notes, then emails brentdietrich@me.com. The message includes the sheet size, tier, era, scale, ship list, custom-image count, and the price breakdown, and it attaches the unwatermarked PDF. Page 1 is the color artwork. Page 2, when the underbase option is on, is a solid black mask for an opaque white plate. It covers only the non-black markings (white, red, gold, and other colored ink, plus the red outline on TNG saucer registries); anything printed in black ink is left off Page 2, since black needs no white underbase. Crop marks and the calibration bar stay on the color page. The customer’s email is the reply-to address.
 
 The request body is capped at 12 MB. If `RESEND_API_KEY` is missing, the server returns a clear message and does not send mail.
 
