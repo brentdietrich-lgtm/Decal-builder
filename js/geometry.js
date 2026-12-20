@@ -677,7 +677,7 @@
     return missing;
   }
 
-  var TNG_BLUE = "#141414"; // black fill (standard Black ink) with the red outline
+  var TNG_BLUE = "#141414"; // black fill (standard Black ink); saucer registries add the red outline
   var TNG_OUTLINE = "#c5413c";
 
   // Red outline drawn behind the fill: a same-shape copy with a stroke, then the fill.
@@ -706,8 +706,8 @@
     var curve = RATIOS.curves[curveKey];
     var ink = inkHex(ship);
     var era = (fontOrFonts && fontOrFonts.era) || ship.era || "tos";
-    // TNG default look: saucer name and saucer registries in black
-    // with a red outline. Choosing another ink swatch overrides it.
+    // TNG default look: saucer name in plain black with no outline, and saucer
+    // registries in black with a red outline. Choosing another ink swatch overrides it.
     var tngStyle = era === "tng" && (!ship.ink || ship.ink === "black");
     var saucerInk = tngStyle ? TNG_BLUE : ink;
     var stripe = stripeHex(ship);
@@ -801,8 +801,18 @@
       var topKind = nameLayout && regLayout ? "saucer" : (nameLayout ? "name" : "registry-top");
       var topLabel = nameLayout && regLayout ? who + " · saucer name and registry" : (nameLayout ? who + " · saucer name" : who + " · saucer registry");
       var topPaths = saucerPaths(nameLayout, regLayout, nameCap, saucerInk);
-      if (tngStyle) topPaths = outlinePaths(topPaths, TNG_OUTLINE, nameCap * 0.2);
-      pieces.push(piece(sid + ":" + topKind, topKind, topLabel, topPaths, 0.1 + (tngStyle ? nameCap * 0.1 : 0)));
+      // Only the curved top saucer registry gets the red outline; the ship name stays plain.
+      var topOutlined = tngStyle && !!regLayout;
+      if (topOutlined) {
+        if (nameLayout) {
+          // saucerPaths returns [name, registry]: outline only the registry, drawn behind both fills.
+          var regOutlined = outlinePaths([topPaths[1]], TNG_OUTLINE, nameCap * 0.2);
+          topPaths = [regOutlined[0], topPaths[0], regOutlined[1]];
+        } else {
+          topPaths = outlinePaths(topPaths, TNG_OUTLINE, nameCap * 0.2);
+        }
+      }
+      pieces.push(piece(sid + ":" + topKind, topKind, topLabel, topPaths, 0.1 + (topOutlined ? nameCap * 0.1 : 0)));
     }
     if (marks.bottom && botLayout) {
       var botPaths = [{ cmds: botLayout.cmds, fill: saucerInk }];
