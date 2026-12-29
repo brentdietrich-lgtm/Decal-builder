@@ -1107,6 +1107,10 @@
     return era === "tng" ? "Next Generation (TNG)" : "Original Series (TOS)";
   }
 
+  function pdfDownloadEnabled() {
+    return !!$("fulfill-pdf");
+  }
+
   function fulfillmentChoice() {
     var pdf = $("fulfill-pdf");
     return pdf && pdf.checked ? "pdf" : "print";
@@ -1284,9 +1288,9 @@
         notes: notes,
         pdfBase64: bytesToBase64(bytes),
         sheetCount: sheetCountValue(),
-        fulfillment: fulfillmentChoice(),
         order: orderDetails()
       };
+      if (pdfDownloadEnabled()) payload.fulfillment = fulfillmentChoice();
       var res = await fetch("/api/submit-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1294,12 +1298,12 @@
       });
       var data = null;
       try { data = await res.json(); } catch (err) { data = null; }
-      if (res.ok && data && data.ok && data.fulfillment === "pdf" && data.downloadUrl && /^\/download\/[A-Za-z0-9_-]{43}(\?|$)/.test(data.downloadUrl)) {
+      if (pdfDownloadEnabled() && res.ok && data && data.ok && data.fulfillment === "pdf" && data.downloadUrl && /^\/download\/[A-Za-z0-9_-]{43}(\?|$)/.test(data.downloadUrl)) {
         try { localStorage.setItem("lms-pdf-download", data.downloadUrl); } catch (err) { /* private mode */ }
         status.textContent = data.message || "Order sent. Opening your PDF download page…";
         window.location.assign(data.downloadUrl);
         return;
-      } else if (res.ok && data && data.ok && data.fulfillment === "pdf" && data.checkoutUrl && /^https:\/\/(www\.)?littlemetalspaceships\.com\/cart\//.test(data.checkoutUrl)) {
+      } else if (pdfDownloadEnabled() && res.ok && data && data.ok && data.fulfillment === "pdf" && data.checkoutUrl && /^https:\/\/(www\.)?littlemetalspaceships\.com\/cart\//.test(data.checkoutUrl)) {
         status.textContent = "Your PDF will be emailed to you after payment. Taking you to Shopify checkout…";
         window.location.assign(data.checkoutUrl);
         return;
@@ -1528,7 +1532,7 @@
     $("repack").addEventListener("click", rebuild);
     $("download-proof").addEventListener("click", downloadProof);
     try {
-      var savedDownload = localStorage.getItem("lms-pdf-download");
+      var savedDownload = pdfDownloadEnabled() ? localStorage.getItem("lms-pdf-download") : null;
       if (savedDownload && /^\/download\/[A-Za-z0-9_-]{43}(\?|$)/.test(savedDownload) && $("order-status")) {
         var link = document.createElement("a");
         link.href = savedDownload;

@@ -72,6 +72,12 @@ Sheet choices, the era, the two font choices, and the ship list are stored in th
 
 ## PDF download option
 
+**Currently disabled.** Color printing is the only ordering option. The Delivery section, saved download-page links, download pages, and payment webhook are hidden or disabled, and the server rejects PDF download orders. All of the code is kept.
+
+The single switch is PDF_DOWNLOAD_ENABLED near the top of server.js; its default is false. To re-enable the option, change it to `var PDF_DOWNLOAD_ENABLED = true;`, commit, push to main, and deploy Render. This restores the Delivery section, PDF checkout, saved download-page link, and download pages together. Set it back to false and redeploy to disable it again.
+
+The following describes the feature when it is enabled.
+
 The Sheet size tab has a Delivery choice: **Color print** (default) or **PDF download · $10.00**.
 
 - Color print works as before: the sheet variant for the chosen size, times the number of sheets, and the customer does not get the PDF.

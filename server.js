@@ -6,6 +6,14 @@ var fs = require("fs");
 var path = require("path");
 var pdfDownloads = require("./pdf-download");
 
+// Single switch for the paid PDF download option. Off: color printing only.
+var PDF_DOWNLOAD_ENABLED = false;
+
+function pdfFeatureEnabled(opts) {
+  if (opts && typeof opts.pdfDownloadEnabled === "boolean") return opts.pdfDownloadEnabled;
+  return PDF_DOWNLOAD_ENABLED;
+}
+
 var ROOT = __dirname;
 var MAX_BODY = 12 * 1024 * 1024;
 var MAX_PDF = 9 * 1024 * 1024;
@@ -157,7 +165,7 @@ function pdfInfo(buf) {
 function validateOrder(body) {
   if (!body || typeof body !== "object") return { error: "The order was empty." };
   var fulfillment = body.fulfillment == null || body.fulfillment === "" ? "print" : String(body.fulfillment);
-  if (fulfillment !== "print" && fulfillment !== "pdf") return { error: "Choose color print or PDF download." };
+  if (fulfillment !== "print" && fulfillment !== "pdf") return { error: "Reload the page and submit your order again." };
   var name = oneLine(body.customerName, 80);
   var email = oneLine(body.customerEmail, 120);
   var notes = cleanText(body.notes, 2000);
@@ -387,7 +395,7 @@ function safeFile(urlPath) {
   return full;
 }
 
-function serveStatic(req, res) {
+function serveStatic(req, res, opts) {
   var full = safeFile(req.url || "/");
   if (!full) {
     res.writeHead(400);
@@ -401,6 +409,25 @@ function serveStatic(req, res) {
       return;
     }
     var type = MIME[path.extname(full).toLowerCase()] || "application/octet-stream";
+    var base = path.basename(full);
+    if (base === "index.html" && !pdfFeatureEnabled(opts)) {
+      fs.readFile(full, "utf8", function (readErr, html) {
+        if (readErr) {
+          res.writeHead(500);
+          res.end("Could not load the page");
+          return;
+        }
+        var buf = Buffer.from(html.replace(/[ \t]*<!-- fulfillment:start -->[\s\S]*?<!-- fulfillment:end -->\n/, ""));
+        res.writeHead(200, {
+          "Content-Type": type,
+          "Content-Length": buf.length,
+          "Cache-Control": "no-cache",
+          "X-Content-Type-Options": "nosniff"
+        });
+        res.end(req.method === "HEAD" ? undefined : buf);
+      });
+      return;
+    }
     res.writeHead(req.method === "HEAD" ? 200 : 200, {
       "Content-Type": type,
       "Content-Length": stat.size,
@@ -427,9 +454,19 @@ function createServer(options) {
       });
       return;
     }
+    if (!pdfFeatureEnabled(opts)) {
+      var requested;
+      try { requested = decodeURIComponent(new URL(req.url || "/", "http://localhost").pathname); }
+      catch (err) { requested = urlPath; }
+      if (requested === "/download" || requested.indexOf("/download/") === 0 || requested === "/api/shopify/orders-paid") {
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        res.end("Not found");
+        return;
+      }
+    }
     if (pdfDownloads.route(req, res, opts)) return;
     if (req.method === "GET" || req.method === "HEAD") {
-      serveStatic(req, res);
+      serveStatic(req, res, opts);
       return;
     }
     res.writeHead(405, { Allow: "GET, HEAD, POST" });
@@ -467,6 +504,14 @@ async function handleOrder(req, res, opts, hits) {
   try { parsed = JSON.parse(raw.toString("utf8")); } catch (err) {
     sendJson(res, 400, { ok: false, error: "The order could not be read." });
     return;
+  }
+  if (!pdfFeatureEnabled(opts) && parsed && typeof parsed === "object") {
+    var choices = [parsed.fulfillment, parsed.order && typeof parsed.order === "object" ? parsed.order.fulfillment : null];
+    var unsupported = choices.some(function (c) { return c != null && c !== "" && c !== "print"; });
+    if (unsupported) {
+      sendJson(res, 400, { ok: false, error: "This order could not be submitted. Reload the page and try again. Nothing was sent and you have not been charged." });
+      return;
+    }
   }
   var checked = validateOrder(parsed);
   if (checked.error) {
