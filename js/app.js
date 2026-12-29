@@ -90,7 +90,7 @@
       styleLocked: false,
       curve: "hull",
       artwork: 100,
-      marks: { top: true, bottom: true, nacelles: true, secondary: true, pennants: true }
+      marks: { top: true, bottom: true, nacelles: true, secondary: true, pennants: true, sideHull: true }
     };
   }
 
@@ -195,6 +195,7 @@
     state.ships.forEach(function (ship) {
       if (!ship) return;
       ship.styleLocked = ship.styleLocked === true;
+      if (isKlingon(ship)) ship.klingonLogos = ship.klingonLogos !== false;
       if (!isKlingon(ship) && !isFedEra(ship.styleEra)) ship.styleEra = fallback;
     });
   }
@@ -248,6 +249,7 @@
     ship.klingonHeightMm = 2.2;
     ship.copies = 2;
     ship.klingonOrientation = "horizontal";
+    ship.klingonLogos = true;
     return ship;
   }
 
@@ -520,6 +522,8 @@
     $("mark-nacelles").checked = !!ship.marks.nacelles;
     $("mark-secondary").checked = !!ship.marks.secondary;
     $("mark-pennants").checked = !!ship.marks.pennants;
+    $("mark-side-hull").checked = ship.marks.sideHull !== false;
+    $("mark-side-hull-field").hidden = isKlingon(ship) || shipStyle(ship) !== "tos";
     var single = Geo.nacelleCount(ship) === 1;
     $("nacelle-label").textContent = single ? "Nacelle registry" : "Port and starboard nacelle registries";
     var cls = Geo.classById(ship.classId);
@@ -595,6 +599,7 @@
     setVal("klingon-copies", copies);
     var orient = Geo.klingonOrientation(ship);
     setVal("klingon-orientation", orient);
+    if ($("klingon-logos")) $("klingon-logos").checked = ship.klingonLogos !== false;
     var presets = document.querySelectorAll("#klingon-size-presets [data-klingon-size]");
     for (var pi = 0; pi < presets.length; pi++) {
       var pv = Number(presets[pi].getAttribute("data-klingon-size"));
@@ -967,6 +972,7 @@
       ship.name = $("ship-name").value;
       if ($("klingon-height")) ship.klingonHeightMm = Geo.klingonHeight({ klingonHeightMm: num($("klingon-height").value, ship.klingonHeightMm) });
       if ($("klingon-copies")) ship.copies = Geo.klingonCopies({ copies: num($("klingon-copies").value, ship.copies) });
+      if ($("klingon-logos")) ship.klingonLogos = $("klingon-logos").checked;
       if ($("klingon-orientation")) ship.klingonOrientation = $("klingon-orientation").value === "sideways" ? "sideways" : "horizontal";
       return;
     }
@@ -991,6 +997,7 @@
     ship.marks.nacelles = $("mark-nacelles").checked;
     ship.marks.secondary = $("mark-secondary").checked;
     ship.marks.pennants = $("mark-pennants").checked;
+    if (!$("mark-side-hull-field").hidden) ship.marks.sideHull = $("mark-side-hull").checked;
   }
 
   function findPlacement(id) {
@@ -1472,7 +1479,7 @@
       $(id).addEventListener("input", function () { readShipFromForm(); rebuild(); });
       $(id).addEventListener("change", function () { readShipFromForm(); rebuild(); });
     });
-    ["mark-top", "mark-bottom", "mark-nacelles", "mark-secondary", "mark-pennants"].forEach(function (id) {
+    ["mark-top", "mark-bottom", "mark-nacelles", "mark-secondary", "mark-pennants", "mark-side-hull", "klingon-logos"].forEach(function (id) {
       $(id).addEventListener("change", function () { readShipFromForm(); rebuild(); });
     });
     $("ink-swatches").addEventListener("click", function (evt) {

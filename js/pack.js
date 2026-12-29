@@ -43,6 +43,21 @@
   }
 
   function groupPieces(pieces, gap, spacing) {
+    var logos = pieces.filter(function (p) { return p.kind === "klingon-logo"; });
+    if (logos.length) {
+      var text = pieces.filter(function (p) { return p.kind !== "klingon-logo"; });
+      var base = text.length ? groupPieces(text, gap, spacing) : { w: 0, h: 0, children: [] };
+      var children = base.children.slice();
+      var x = 0, rowH = 0;
+      var y = text.length ? base.h + gap : 0;
+      logos.forEach(function (logo, i) {
+        if (i) x += gap;
+        children.push({ piece: logo, x: x, y: y });
+        x += logo.w;
+        rowH = Math.max(rowH, logo.h);
+      });
+      return { w: Math.max(base.w, x), h: y + rowH, children: children };
+    }
     var saucerKinds = { saucer: 1, name: 1, "registry-top": 1 };
     var hullKinds = { "pennant-opposite": 1, pennant: 1, "nacelle-opposite": 1, nacelle: 1 };
     var leftGap = gap;

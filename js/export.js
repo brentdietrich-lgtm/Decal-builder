@@ -214,7 +214,8 @@
         var hasStroke = !!(pp.stroke && pp.strokeWidth > 0);
         if (mask) {
           // Page 2 underbase: skip anything printed in black ink.
-          var fillOn = !pp.outlineOnly && !isBlackColor(pp.fill);
+          if (pp.klingonLogo === "detail") continue;
+          var fillOn = pp.klingonLogo === "base" || (!pp.outlineOnly && !isBlackColor(pp.fill));
           var strokeOn = hasStroke && !isBlackColor(pp.stroke);
           if (!fillOn && !strokeOn) continue;
           var m = [PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(1, 0, 0, 1, g.x, g.y)];
@@ -330,7 +331,8 @@
         var hasStroke = !!(sp.stroke && sp.strokeWidth > 0);
         if (mask) {
           // Underbase: leave out anything printed in black ink.
-          var fillOn = !sp.outlineOnly && !isBlackColor(sp.fill);
+          if (sp.klingonLogo === "detail") continue;
+          var fillOn = sp.klingonLogo === "base" || (!sp.outlineOnly && !isBlackColor(sp.fill));
           var strokeOn = hasStroke && !isBlackColor(sp.stroke);
           if (!fillOn && !strokeOn) continue;
           var mStroke = strokeOn ? ' stroke="#000000" stroke-width="' + sp.strokeWidth + '" stroke-linejoin="round"' : '';
