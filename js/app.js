@@ -74,7 +74,7 @@
       ink: "black",
       inkHex: "#141414",
       stripe: "red",
-      styleEra: state.era === "tng" ? "tng" : (state.era === "klingon" && state.lastFedEra === "tng" ? "tng" : "tos"),
+      styleEra: state.era === "klingon" ? normalizeFedEra(state.lastFedEra) : normalizeFedEra(state.era),
       styleLocked: false,
       curve: "hull",
       artwork: 100,
@@ -128,20 +128,28 @@
     return buf;
   }
 
+  function isFedEra(era) {
+    return era === "tos" || era === "tng" || era === "movie";
+  }
+
+  function normalizeFedEra(era) {
+    return era === "tng" || era === "movie" ? era : "tos";
+  }
+
   function eraDefaults(era) {
-    if (era === "tng") return { name: "federation", registry: "federation" };
+    if (era === "tng" || era === "movie") return { name: "federation", registry: "federation" };
     return { name: "helvetica", registry: "amarillo" };
   }
 
   // Era whose lettering style the Federation ships use (Klingon mode keeps the last TOS/TNG choice).
   function letteringEra() {
-    if (state.era === "klingon") return state.lastFedEra === "tng" ? "tng" : "tos";
-    return state.era === "tng" ? "tng" : "tos";
+    if (state.era === "klingon") return normalizeFedEra(state.lastFedEra);
+    return normalizeFedEra(state.era);
   }
 
   function eraId(era) {
     if (era === "klingon") return "klingon";
-    return era === "tng" ? "tng" : "tos";
+    return normalizeFedEra(era);
   }
 
   function isKlingon(ship) {
@@ -155,7 +163,7 @@
   function shipStyle(ship) {
     if (!ship) return letteringEra();
     if (isKlingon(ship)) return "klingon";
-    return ship.styleEra === "tng" ? "tng" : "tos";
+    return normalizeFedEra(ship.styleEra);
   }
 
   function isStyleLocked(ship) {
@@ -164,6 +172,7 @@
 
   function shortEraLabel(era) {
     if (era === "klingon") return "Klingon";
+    if (era === "movie") return "Movie";
     return era === "tng" ? "TNG" : "TOS";
   }
 
@@ -174,20 +183,20 @@
     state.ships.forEach(function (ship) {
       if (!ship) return;
       ship.styleLocked = ship.styleLocked === true;
-      if (!isKlingon(ship) && ship.styleEra !== "tos" && ship.styleEra !== "tng") ship.styleEra = fallback;
+      if (!isKlingon(ship) && !isFedEra(ship.styleEra)) ship.styleEra = fallback;
     });
   }
 
   // Unlocked Federation ships follow a TOS/TNG change, as the whole sheet did before.
   function applyStyleToUnlocked(era) {
-    if (era !== "tos" && era !== "tng") return;
+    if (!isFedEra(era)) return;
     state.ships.forEach(function (ship) {
       if (ship && !isKlingon(ship) && !isStyleLocked(ship)) ship.styleEra = era;
     });
   }
 
   function setFedFonts(era) {
-    var pair = eraDefaults(era === "tng" ? "tng" : "tos");
+    var pair = eraDefaults(normalizeFedEra(era));
     state.nameFontId = pair.name;
     state.registryFontId = pair.registry;
     state.customNameFont = null;
@@ -199,7 +208,7 @@
   // Era selector changed while the selected ship is locked: only choose the
   // style for the next ship. No existing ship or the selection changes.
   function chooseNextEra(era) {
-    if (state.era === "tos" || state.era === "tng") state.lastFedEra = state.era;
+    if (isFedEra(state.era)) state.lastFedEra = state.era;
     state.era = eraId(era);
     if (state.era !== "klingon") {
       state.lastFedEra = state.era;
@@ -242,11 +251,11 @@
     if (!sel) return;
     if (isKlingon(sel)) {
       if (state.era !== "klingon") {
-        state.lastFedEra = state.era === "tng" ? "tng" : "tos";
+        state.lastFedEra = normalizeFedEra(state.era);
         state.era = "klingon";
       }
     } else {
-      var back = sel.styleEra === "tng" || sel.styleEra === "tos" ? sel.styleEra : (state.era === "klingon" ? (state.lastFedEra === "tng" ? "tng" : "tos") : state.era);
+      var back = isFedEra(sel.styleEra) ? sel.styleEra : (state.era === "klingon" ? normalizeFedEra(state.lastFedEra) : state.era);
       if (state.era !== back) {
         state.era = back;
         state.lastFedEra = back;
@@ -273,7 +282,7 @@
   }
 
   function applyEra(era) {
-    if (state.era === "tos" || state.era === "tng") state.lastFedEra = state.era;
+    if (isFedEra(state.era)) state.lastFedEra = state.era;
     state.era = eraId(era);
     if (state.era === "klingon") {
       // Federation ships on the sheet keep their TOS/TNG lettering.
@@ -541,6 +550,7 @@
     }
     hint.textContent = text;
     hint.hidden = !text;
+    if ($("lock-help")) $("lock-help").hidden = locked;
   }
 
   function renderKlingonMode(ship) {
@@ -563,7 +573,7 @@
         : (klingonEra ? "Add Klingon marking" : "Add ship");
     }
     renderStyleLock();
-    if ($("editor-heading")) $("editor-heading").textContent = k ? "Selected Klingon marking" : "Selected ship";
+    if ($("editor-heading")) $("editor-heading").textContent = k ? "Edit Klingon marking" : "Edit selected ship";
     if ($("ship-name-label")) $("ship-name-label").textContent = k ? "Klingon text" : "Ship name";
     if (!k) return;
     var h = Geo.klingonHeight(ship);
@@ -597,6 +607,11 @@
     fillFontSelect("name-font", state.nameFontId, state.customNameLabel);
     fillFontSelect("registry-font", state.registryFontId, state.customRegistryLabel);
     setVal("era", state.era);
+    if ($("mark-top-label")) {
+      var movieSelected = !!selectedShip() && shipStyle(selectedShip()) === "movie";
+      $("mark-top-label").textContent = movieSelected ? "Top saucer — curved name over curved registry" : "Top saucer — straight name over curved registry";
+      if ($("curve-label")) $("curve-label").textContent = movieSelected ? "Name and registry curve" : "Registry curve";
+    }
     var line = $("font-name");
     if (line) {
       line.textContent = "Name: " + fontChoiceLabel(state.nameFontId, state.customNameLabel) +
@@ -703,7 +718,7 @@
       var extra = preset.max ? " max" : "";
       var sub = preset.wIn ? preset.wIn + " × " + preset.hIn + " in" : (preset.wMm ? preset.wMm + " × " + preset.hMm + " mm" : "Up to 8 × 11 in");
       return '<button type="button" class="' + extra + '" data-preset="' + preset.id + '" aria-pressed="' + on + '">' +
-        esc(preset.name) + "<small>" + esc(sub) + "</small></button>";
+        esc(preset.name) + "<small>" + esc(sub) + (fulfillmentChoice() === "pdf" ? "" : " · $" + Geo.sheetPrice(Geo.resolveSheet({ presetId: preset.id })).print.toFixed(2) + " per sheet") + "</small></button>";
     }).join("");
     $("sheet-landscape").setAttribute("aria-pressed", state.landscape ? "true" : "false");
     if ($("custom-sheet-fields")) $("custom-sheet-fields").hidden = state.presetId !== "custom";
@@ -718,8 +733,7 @@
     $("opt-crop").checked = state.crop;
     $("opt-underbase").checked = state.underbase;
     $("sheet-note").textContent = "Print size " + sheet.wMm.toFixed(2) + " × " + sheet.hMm.toFixed(2) +
-      " mm (" + (sheet.wMm / 25.4).toFixed(3) + " × " + (sheet.hMm / 25.4).toFixed(3) + " in), " +
-      sheet.wPt.toFixed(2) + " × " + sheet.hPt.toFixed(2) + " pt." + (sheet.note ? " " + sheet.note : "");
+      " mm (" + (sheet.wMm / 25.4).toFixed(2) + " × " + (sheet.hMm / 25.4).toFixed(2) + " in)."  + (sheet.note ? " " + sheet.note : "");
     var price = Geo.sheetPrice(sheet);
     function dollars(n) { return "$" + n.toFixed(2); }
     var count = sheetCountValue();
@@ -727,11 +741,19 @@
       $("price-tier").textContent = "PDF download";
       $("price-print").textContent = dollars(10);
       $("price-total").textContent = dollars(10);
+      updateOrderButtons();
       return;
     }
     $("price-tier").textContent = price.tier + (count > 1 ? " × " + count : "");
     $("price-print").textContent = dollars(Math.round(price.print * count * 100) / 100);
     $("price-total").textContent = dollars(Math.round(price.print * count * 100) / 100);
+    updateOrderButtons();
+  }
+
+  function updateOrderButtons() {
+    var total = $("price-total").textContent;
+    if ($("guide-order")) $("guide-order").textContent = "Review & order · " + total;
+    if ($("submit-order")) $("submit-order").textContent = "Continue to checkout · " + total;
   }
 
   function contentBox(page) {
@@ -1104,6 +1126,7 @@
 
   function eraLabel(era) {
     if (era === "klingon") return "Klingon";
+    if (era === "movie") return "Movie";
     return era === "tng" ? "Next Generation (TNG)" : "Original Series (TOS)";
   }
 
@@ -1276,8 +1299,8 @@
     var name = ($("order-name").value || "").trim();
     var email = ($("order-email").value || "").trim();
     var notes = ($("order-notes").value || "").trim();
-    if (!name) { status.textContent = "Add your name so Brent knows who the sheet is for."; return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { status.textContent = "Add an email address so Brent can reply."; return; }
+    if (!name) { status.textContent = "Add your name so Brent knows who the sheet is for."; $("order-name").focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { status.textContent = "Add an email address so Brent can reply."; $("order-email").focus(); return; }
     button.disabled = true;
     status.textContent = "Building the print file and sending it to Brent…";
     try {
@@ -1339,6 +1362,24 @@
     $("tab-ships").addEventListener("click", function () { showTab("ships"); });
     $("tab-images").addEventListener("click", function () { showTab("images"); });
     $("tab-sheet").addEventListener("click", function () { showTab("sheet"); });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (btn) {
+      btn.addEventListener("click", function () {
+        var target = btn.getAttribute("data-go");
+        var el;
+        if (target === "preview") {
+          el = document.querySelector(".stage-col");
+        } else {
+          showTab(target === "order" ? "sheet" : target);
+          el = document.querySelector(target === "ships" ? "#era-block" : ".tabs");
+          if (target === "order") el = $("panel-sheet");
+        }
+        if (el) el.scrollIntoView({ block: "start" });
+      });
+    });
+    if (pdfDownloadEnabled()) {
+      $("guide-intro").textContent = "Design your waterslide decals, then choose color printing or a PDF download.";
+      $("order-intro").textContent = "Check your ship names in the preview, then enter your details.";
+    }
 
     $("ship-list").addEventListener("click", function (evt) {
       var row = evt.target.closest(".ship-row");

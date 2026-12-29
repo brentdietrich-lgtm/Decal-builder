@@ -33,6 +33,14 @@
       </div>
     </header>
 
+    <nav class="guide-bar" aria-label="Design and order">
+      <p id="guide-intro">Design your waterslide decals. We print them in color and mail them to you.</p>
+      <div class="guide-actions">
+        <button type="button" class="ghost guide-mobile" id="guide-design" data-go="ships">Start designing</button>
+        <button type="button" class="primary" id="guide-order" data-go="order">Review &amp; order</button>
+      </div>
+    </nav>
+
     <div class="layout">
       <aside class="panel">
         <div class="block" id="era-block">
@@ -41,6 +49,7 @@
             <select id="era">
               <option value="tos">Original Series (TOS)</option>
               <option value="tng">Next Generation (TNG)</option>
+              <option value="movie">Movie</option>
               <option value="klingon">Klingon</option>
             </select>
           </label>
@@ -49,6 +58,7 @@
               <svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path class="lock-shackle" d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="5" y="10" width="14" height="10" rx="2.2" fill="currentColor"/></svg>
               <span id="lock-style-label">Lock style</span>
             </button>
+            <span class="lock-help" id="lock-help">Keep selected ship's current style</span>
             <p class="era-lock-hint" id="era-lock-hint" role="status" hidden></p>
           </div>
         </div>
@@ -56,7 +66,7 @@
         <div class="tabs" role="tablist" aria-label="Sheet tools">
           <button type="button" role="tab" id="tab-ships" aria-controls="panel-ships" aria-selected="true">Ships</button>
           <button type="button" role="tab" id="tab-images" aria-controls="panel-images" aria-selected="false">Upload ship logo</button>
-          <button type="button" role="tab" id="tab-sheet" aria-controls="panel-sheet" aria-selected="false">Sheet size</button>
+          <button type="button" role="tab" id="tab-sheet" aria-controls="panel-sheet" aria-selected="false">Size &amp; order</button>
         </div>
 
         <section id="panel-ships" role="tabpanel" aria-labelledby="tab-ships">
@@ -70,15 +80,15 @@
           </div>
 
           <div class="block editor" id="ship-editor">
-            <h2 id="editor-heading">Selected ship</h2>
+            <h2 id="editor-heading">Edit selected ship</h2>
             <label class="field"><span id="ship-name-label">Ship name</span>
               <input id="ship-name" type="text" autocomplete="off" spellcheck="false" value="">
             </label>
-            <label class="field" id="fed-registry-field"><span>Registry</span>
+            <label class="field" id="fed-registry-field"><span>Registry number</span>
               <input id="ship-registry" type="text" autocomplete="off" spellcheck="false" value="">
             </label>
             <div class="grid-2" id="fed-class-scale">
-              <label class="field"><span>Class</span>
+              <label class="field"><span>Ship class</span>
                 <select id="ship-class">
                   <option value="constitution">TOS Constitution Class</option>
                   <option value="saladin">Saladin / Hermes Class</option>
@@ -86,7 +96,7 @@
                   <option value="custom">Custom</option>
                 </select>
               </label>
-              <label class="field"><span>Scale</span>
+              <label class="field"><span>Model scale</span>
                 <select id="ship-scale">
                   <option value="3800">1/3800</option>
                   <option value="4000">1/4000</option>
@@ -120,18 +130,19 @@
             </div>
             <p class="hint" id="class-note"></p>
 
-            <div class="field"><span>Ink</span><div id="ink-swatches" class="swatches"></div></div>
+            <div class="field"><span>Lettering color</span><div id="ink-swatches" class="swatches"></div></div>
             <div class="field" id="fed-stripe-field"><span>Accent stripe</span><div id="stripe-swatches" class="swatches"></div></div>
 
             <div class="checks" id="fed-marks">
-              <label class="check"><input id="mark-top" type="checkbox" checked><span>Top saucer — straight name over curved registry</span></label>
+              <h3 class="subhead">Markings to include</h3>
+              <label class="check"><input id="mark-top" type="checkbox" checked><span id="mark-top-label">Top saucer — straight name over curved registry</span></label>
               <label class="check"><input id="mark-bottom" type="checkbox" checked><span>Bottom saucer — curved registry</span></label>
               <label class="check"><input id="mark-nacelles" type="checkbox" checked><span id="nacelle-label">Port and starboard nacelle registries</span></label>
               <label class="check"><input id="mark-secondary" type="checkbox" checked><span>Secondary hull registries</span></label>
               <label class="check"><input id="mark-pennants" type="checkbox" checked><span>Hull pennant stripes</span></label>
             </div>
 
-            <label class="field" id="fed-curve-field"><span>Registry curve</span>
+            <label class="field" id="fed-curve-field"><span id="curve-label">Registry curve</span>
               <select id="curve-mode">
                 <option value="hull">Reference — gentle upward smile</option>
                 <option value="gentle">Flatter smile</option>
@@ -205,6 +216,10 @@
             <input id="registry-font-file" type="file" accept=".ttf,.otf,font/ttf,font/otf" hidden>
             <p class="export-status" id="font-status" role="status"></p>
           </div>
+          <div class="block next-steps">
+            <button type="button" class="ghost" id="ships-next-logo" data-go="images">Next: Upload ship logo (optional)</button>
+            <button type="button" class="primary" id="ships-next-order" data-go="order">Choose sheet size &amp; order</button>
+          </div>
         </section>
 
         <section id="panel-images" role="tabpanel" aria-labelledby="tab-images" hidden>
@@ -222,37 +237,42 @@
             <div id="image-list" class="image-list" style="margin-top:10px"></div>
             <p class="export-status" id="image-status" role="status"></p>
           </div>
+          <div class="block next-steps">
+            <button type="button" class="ghost" id="images-back" data-go="ships">Back to ships</button>
+            <button type="button" class="primary" id="images-next-order" data-go="order">Choose sheet size &amp; order</button>
+          </div>
         </section>
 
         <section id="panel-sheet" role="tabpanel" aria-labelledby="tab-sheet" hidden>
           <div class="block">
-            <h2>Sheet size</h2>
+            <h2>Choose a sheet size</h2>
             <div id="preset-grid" class="preset-grid"></div>
             <div class="row-actions" style="margin-top:8px">
-              <button type="button" class="ghost" id="sheet-landscape" aria-pressed="false">Landscape</button>
+              <button type="button" class="ghost" id="sheet-landscape" aria-pressed="false">Use landscape orientation</button>
             </div>
             <p class="hint" id="sheet-note"></p>
           </div>
-          <div class="block">
-            <h2>Spacing and plates</h2>
+          <details class="block advanced" id="advanced-print">
+            <summary>Advanced print settings (optional)</summary>
+            <p class="hint">The default settings work for most sheets.</p>
             <div class="grid-2">
-              <label class="field"><span>Cut margin (mm)</span><input id="cut-margin" type="number" min="0" max="10" step="0.1" value="1.5"></label>
-              <label class="field"><span>Sheet margin (mm)</span><input id="sheet-margin" type="number" min="0" max="20" step="0.5" value="4"></label>
+              <label class="field"><span>Space around each decal (mm)</span><input id="cut-margin" type="number" min="0" max="10" step="0.1" value="1.5"></label>
+              <label class="field"><span>Space at sheet edge (mm)</span><input id="sheet-margin" type="number" min="0" max="20" step="0.5" value="4"></label>
             </div>
             <div class="checks">
               <label class="check"><input id="opt-group" type="checkbox" checked><span>Keep each ship together</span></label>
               <label class="check"><input id="opt-calib" type="checkbox" checked><span>Calibration bar, 50 mm / 2 in</span></label>
               <label class="check"><input id="opt-crop" type="checkbox" checked><span>Crop marks</span></label>
-              <label class="check"><input id="opt-underbase" type="checkbox" checked><span>Page 2 white underbase mask</span></label>
+              <label class="check"><input id="opt-underbase" type="checkbox" checked><span>White underbase for colored ink</span></label>
             </div>
             <label class="field"><span>Underbase bleed (mm)</span>
               <input id="opt-bleed" type="number" min="0" max="1" step="0.05" value="0.15">
             </label>
             <div class="row-actions">
-              <button type="button" class="ghost" id="repack">Repack</button>
+              <button type="button" class="ghost" id="repack">Rearrange decals</button>
             </div>
             <p class="export-status" id="sheet-status" role="status"></p>
-          </div>
+          </details>
           <!-- fulfillment:start -->
           <div class="block" id="fulfillment-block">
             <h2>Delivery</h2>
@@ -263,8 +283,8 @@
           </div>
           <!-- fulfillment:end -->
           <div class="block">
-            <h2>Estimated price</h2>
-            <label class="field sheet-count-field"><span>Number of sheets</span>
+            <h2>Quantity and price</h2>
+            <label class="field sheet-count-field"><span>Number of copies of this sheet</span>
               <input id="sheet-count" type="number" min="1" max="50" step="1" value="1" inputmode="numeric">
             </label>
             <div class="price-box" id="price-box">
@@ -273,20 +293,24 @@
             </div>
           </div>
           <div class="block" id="order-block">
-            <h2>Submit order</h2>
-            <label class="field"><span>Customer name</span>
-              <input id="order-name" type="text" autocomplete="name" maxlength="80">
+            <h2>Place your order</h2>
+            <p class="hint order-intro" id="order-intro">Check your ship names in the preview, then enter your details. Shipping is calculated at checkout.</p>
+            <div class="order-proof">
+              <button type="button" class="ghost" id="download-proof">Download Watermarked Proof (PNG)</button>
+            </div>
+            <label class="field"><span>Your name</span>
+              <input id="order-name" aria-required="true" type="text" autocomplete="name" maxlength="80">
             </label>
-            <label class="field"><span>Customer email</span>
-              <input id="order-email" type="email" autocomplete="email" maxlength="120">
+            <label class="field"><span>Your email</span>
+              <input id="order-email" aria-required="true" type="email" autocomplete="email" maxlength="120">
             </label>
             <label class="field"><span>Notes <span class="quiet">(optional)</span></span>
               <textarea id="order-notes" rows="3" maxlength="2000"></textarea>
             </label>
-            <div class="row-actions">
-              <button type="button" class="primary" id="submit-order">Submit Order &amp; Checkout</button>
-              <button type="button" class="ghost" id="download-proof">Download Watermarked Proof (PNG)</button>
+            <div class="row-actions order-actions">
+              <button type="button" class="primary" id="submit-order">Continue to checkout</button>
             </div>
+            <button type="button" class="ghost guide-mobile preview-link" id="order-preview" data-go="preview">View preview</button>
             <p class="export-status" id="order-status" role="status"></p>
           </div>
         </section>
@@ -294,14 +318,15 @@
 
       <section class="stage-col">
         <div class="stage-bar">
+          <span class="preview-label">Preview background</span>
           <div class="seg" role="group" aria-label="Preview background">
             <button type="button" id="bg-white" data-bg="white">White</button>
-            <button type="button" id="bg-light" data-bg="light" aria-pressed="true">Light check</button>
+            <button type="button" id="bg-light" data-bg="light" aria-pressed="true">Checkered</button>
             <button type="button" id="bg-dark" data-bg="dark">Dark check</button>
           </div>
           <div class="seg" role="group" aria-label="Zoom">
             <button type="button" id="zoom-fit">Fit sheet</button>
-            <button type="button" id="zoom-marks" aria-pressed="true">Fit marks</button>
+            <button type="button" id="zoom-marks" aria-pressed="true">Zoom to decals</button>
             <button type="button" id="zoom-actual">Actual size</button>
           </div>
           <label class="quiet">Zoom <input id="zoom-range" type="range" min="0.6" max="16" step="0.05" value="2"></label>

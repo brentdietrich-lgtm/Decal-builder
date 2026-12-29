@@ -203,7 +203,7 @@ function validateOrder(body) {
   var era = oneLine(order.era, 40);
   var scaleLine = oneLine(order.scale, 40);
   if (cleanShips.length) {
-    if (era !== "Original Series (TOS)" && era !== "Next Generation (TNG)" && era !== "Klingon") return { error: "The era could not be read." };
+    if (era !== "Original Series (TOS)" && era !== "Next Generation (TNG)" && era !== "Movie" && era !== "Klingon") return { error: "The era could not be read." };
     if (scaleLine !== "varies by ship" && !/^1\/[0-9]{2,6}$/.test(scaleLine) && !/^[0-9]{1,3}(\.[0-9])? mm$/.test(scaleLine)) return { error: "The scale could not be read." };
     if (/^1\/[0-9]+$/.test(scaleLine) && Number(scaleLine.slice(2)) < 1400) return { error: "Scales larger than 1/1400 are not available." };
   } else {

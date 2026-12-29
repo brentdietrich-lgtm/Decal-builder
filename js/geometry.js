@@ -498,7 +498,35 @@
     return { cmds: cmds, width: width, radius: used, angle: angle, sagitta: s, adjusted: adjusted };
   }
 
+  // Movie: the name follows a curve parallel to the registry, sharing its center.
+  function movieNameCmds(font, text, fontSize, capMm, regLayout, regCap, sag, sagWidth) {
+    var fallback = smileCmds(font, text, fontSize, capMm, sag, sagWidth);
+    if (!regLayout) return fallback;
+    var laid = layoutText(font, text, fontSize);
+    var width = Math.max(laid.width, 0.2);
+    var gap = Math.max(0.45, capMm * (RATIOS.nameGap || 1.56));
+    var radius = regLayout.radius - regCap - gap;
+    if (radius <= capMm || width / radius > 120 * Math.PI / 180) return fallback;
+    var cmds = [];
+    for (var i = 0; i < laid.items.length; i++) {
+      var it = laid.items[i];
+      var theta0 = (it.x - width / 2) / radius;
+      cmds = cmds.concat(mapCmds(glyphCmds(it.glyph, fontSize), function (x, y) {
+        var ang = theta0 + (x * (laid.xScale || 1)) / radius;
+        var rad = radius + y;
+        return [Math.sin(ang) * rad, Math.cos(ang) * rad];
+      }));
+    }
+    return { cmds: cmds, width: width, radius: radius, angle: width / radius, concentric: true };
+  }
+
   function saucerPaths(nameLayout, regLayout, nameCap, ink) {
+    if (nameLayout && regLayout && nameLayout.concentric) {
+      return [
+        { cmds: nameLayout.cmds, fill: ink },
+        { cmds: regLayout.cmds, fill: ink }
+      ];
+    }
     if (nameLayout && regLayout) {
       var nb = boundsOf(nameLayout.cmds);
       var rb = boundsOf(regLayout.cmds);
@@ -708,6 +736,9 @@
     var era = (fontOrFonts && fontOrFonts.era) || ship.era || "tos";
     // TNG default look: saucer name in plain black with no outline, and saucer
     // registries in black with a red outline. Choosing another ink swatch overrides it.
+    var movie = era === "movie";
+    // Movie keeps TNG colors, outlines, and pennants.
+    if (movie) era = "tng";
     var tngStyle = era === "tng" && (!ship.ink || ship.ink === "black");
     var saucerInk = tngStyle ? TNG_BLUE : ink;
     var stripe = stripeHex(ship);
@@ -730,6 +761,7 @@
     var nameLayout = name ? straightCmds(nameFont, name, nameFs) : null;
     var regLayout = registry ? smileCmds(regFont, registry, regFs, regCap, sag, sagWidth) : null;
     var botLayout = registry ? smileCmds(regFont, registry, regFs, regCap, sag, sagWidth) : null;
+    if (movie && name) nameLayout = movieNameCmds(nameFont, name, nameFs, nameCap, regLayout, regCap, sag, sagWidth);
     var nacStraight = registry ? straightCmds(regFont, registry, nacFs) : null;
     var secStraight = registry ? straightCmds(regFont, registry, secFs) : null;
 
