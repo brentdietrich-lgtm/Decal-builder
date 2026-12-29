@@ -485,3 +485,9 @@ input[type="range"] { width: 100%; accent-color: var(--brass); }
 }
 
 .stage-bar .seg { flex: none; white-space: nowrap; }
+
+/* Two remaining tabs share the panel width equally. */
+.tabs:not(:has(#tab-images)) button {
+  flex: 1 1 0;
+  min-width: 0;
+}

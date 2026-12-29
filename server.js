@@ -14,6 +14,14 @@ function pdfFeatureEnabled(opts) {
   return PDF_DOWNLOAD_ENABLED;
 }
 
+// Single switch for customer logo uploads. Off: only built-in markings are used.
+var LOGO_UPLOAD_ENABLED = false;
+
+function logoUploadEnabled(opts) {
+  if (opts && typeof opts.logoUploadEnabled === "boolean") return opts.logoUploadEnabled;
+  return LOGO_UPLOAD_ENABLED;
+}
+
 var ROOT = __dirname;
 var MAX_BODY = 12 * 1024 * 1024;
 var MAX_PDF = 9 * 1024 * 1024;
@@ -281,7 +289,7 @@ function buildMessage(input, info) {
   }
   if (!order.ships.length && !order.imageCount) {
     lines.push("");
-    lines.push("No ships or custom images were listed.");
+    lines.push("No ships were listed.");
   }
   lines.push("");
   lines.push("Estimated price:");
@@ -410,14 +418,16 @@ function serveStatic(req, res, opts) {
     }
     var type = MIME[path.extname(full).toLowerCase()] || "application/octet-stream";
     var base = path.basename(full);
-    if (base === "index.html" && !pdfFeatureEnabled(opts)) {
+    if (base === "index.html" && (!pdfFeatureEnabled(opts) || !logoUploadEnabled(opts))) {
       fs.readFile(full, "utf8", function (readErr, html) {
         if (readErr) {
           res.writeHead(500);
           res.end("Could not load the page");
           return;
         }
-        var buf = Buffer.from(html.replace(/[ \t]*<!-- fulfillment:start -->[\s\S]*?<!-- fulfillment:end -->\n/, ""));
+        if (!pdfFeatureEnabled(opts)) html = html.replace(/[ \t]*<!-- fulfillment:start -->[\s\S]*?<!-- fulfillment:end -->\n/g, "");
+        if (!logoUploadEnabled(opts)) html = html.replace(/[ \t]*<!-- logo-upload:start -->[\s\S]*?<!-- logo-upload:end -->\n/g, "");
+        var buf = Buffer.from(html);
         res.writeHead(200, {
           "Content-Type": type,
           "Content-Length": buf.length,
@@ -496,7 +506,7 @@ async function handleOrder(req, res, opts, hits) {
     raw = await readBody(req);
   } catch (err) {
     var status = err && err.status === 413 ? 413 : 400;
-    sendJson(res, status, { ok: false, error: status === 413 ? "That sheet is too large to send. Use fewer or smaller images." : "The order could not be read." });
+    sendJson(res, status, { ok: false, error: status === 413 ? "That sheet is too large to send. Use fewer ships or decals." : "The order could not be read." });
     req.destroy();
     return;
   }
@@ -509,6 +519,14 @@ async function handleOrder(req, res, opts, hits) {
     var choices = [parsed.fulfillment, parsed.order && typeof parsed.order === "object" ? parsed.order.fulfillment : null];
     var unsupported = choices.some(function (c) { return c != null && c !== "" && c !== "print"; });
     if (unsupported) {
+      sendJson(res, 400, { ok: false, error: "This order could not be submitted. Reload the page and try again. Nothing was sent and you have not been charged." });
+      return;
+    }
+  }
+  // Reject orders from an older page that still contains customer uploads.
+  if (!logoUploadEnabled(opts) && parsed && parsed.order && typeof parsed.order === "object") {
+    var old = parsed.order;
+    if (Number(old.imageCount) > 0 || (Array.isArray(old.imageNames) && old.imageNames.length > 0)) {
       sendJson(res, 400, { ok: false, error: "This order could not be submitted. Reload the page and try again. Nothing was sent and you have not been charged." });
       return;
     }

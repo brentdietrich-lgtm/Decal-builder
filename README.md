@@ -51,6 +51,9 @@ The page opens with U.S.S.ATLANTIS, U.S.S.CONSTELLATION, U.S.S.ANTARES, and U.S.
 
 ## Images
 
+**Customer logo uploads are currently disabled.** Logos are built in. A Klingon logo is planned to be built into the Klingon decals. The underlying upload code is retained behind LOGO_UPLOAD_ENABLED near the top of server.js, which defaults to false. The server removes the upload tab, panel, and navigation button, and rejects stale orders that report uploaded images. Set LOGO_UPLOAD_ENABLED to true and restart or redeploy to restore customer uploads.
+
+Previous behavior, when uploads are enabled:
 Drop PNG, SVG, or WebP files on the Images tab. Set width or height in millimeters (the other side follows the file), a copy count, and optional 90° rotation. Images pack into the space left around the ship blocks, with the cut margin you set. A mark larger than the printable area is placed at the corner and flagged, still at the size you asked for.
 
 ## Order
@@ -69,7 +72,7 @@ Run this server and point the shop at it. The page needs `/api/submit-order` on 
 
 ## Saved on this computer
 
-Sheet choices, the era, the two font choices, and the ship list are stored in this browser under `lms-decal-builder-v1`. Images and a font loaded from this computer are kept for the session. Open the page with `?fresh=1` to start from the example fleet in The Original Series.
+Sheet choices, the era, the two font choices, and the ship list are stored in this browser under `lms-decal-builder-v1`. A font loaded from this computer is kept for the session. Customer-uploaded images are not saved and are ignored while logo uploads are disabled. Open the page with `?fresh=1` to start from the example fleet in The Original Series.
 
 ## PDF download option
 

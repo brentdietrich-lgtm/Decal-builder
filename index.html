@@ -65,7 +65,9 @@
 
         <div class="tabs" role="tablist" aria-label="Sheet tools">
           <button type="button" role="tab" id="tab-ships" aria-controls="panel-ships" aria-selected="true">Ships</button>
+          <!-- logo-upload:start -->
           <button type="button" role="tab" id="tab-images" aria-controls="panel-images" aria-selected="false">Upload ship logo</button>
+          <!-- logo-upload:end -->
           <button type="button" role="tab" id="tab-sheet" aria-controls="panel-sheet" aria-selected="false">Size &amp; order</button>
         </div>
 
@@ -217,11 +219,14 @@
             <p class="export-status" id="font-status" role="status"></p>
           </div>
           <div class="block next-steps">
+            <!-- logo-upload:start -->
             <button type="button" class="ghost" id="ships-next-logo" data-go="images">Next: Upload ship logo (optional)</button>
+            <!-- logo-upload:end -->
             <button type="button" class="primary" id="ships-next-order" data-go="order">Choose sheet size &amp; order</button>
           </div>
         </section>
 
+        <!-- logo-upload:start -->
         <section id="panel-images" role="tabpanel" aria-labelledby="tab-images" hidden>
           <div class="block">
             <h2>Upload ship logo</h2>
@@ -242,6 +247,8 @@
             <button type="button" class="primary" id="images-next-order" data-go="order">Choose sheet size &amp; order</button>
           </div>
         </section>
+
+        <!-- logo-upload:end -->
 
         <section id="panel-sheet" role="tabpanel" aria-labelledby="tab-sheet" hidden>
           <div class="block">

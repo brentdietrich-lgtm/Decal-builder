@@ -43,6 +43,18 @@
 
   var drag = null;
 
+  function logoUploadEnabled() {
+    return !!document.getElementById("panel-images");
+  }
+
+  function discardUploadedImages() {
+    if (logoUploadEnabled()) return;
+    state.images.forEach(function (image) {
+      if (image && image.url && String(image.url).indexOf("blob:") === 0) URL.revokeObjectURL(image.url);
+    });
+    state.images = [];
+  }
+
   function uid() {
     return Math.random().toString(36).slice(2, 10);
   }
@@ -401,6 +413,7 @@
   }
 
   function rebuild(opts) {
+    discardUploadedImages();
     normalizeShipStyles();
     var nameFont = activeNameFont();
     var registryFont = activeRegistryFont();
@@ -447,7 +460,7 @@
   function renderShipList() {
     var host = $("ship-list");
     if (!state.ships.length) {
-      host.innerHTML = '<p class="quiet">No ships yet. Add one, or put artwork on the Upload ship logo tab.</p>';
+      host.innerHTML = '<p class="quiet">' + (logoUploadEnabled() ? "No ships yet. Add one, or put artwork on the Upload ship logo tab." : "No ships yet. Add a ship to get started.") + '</p>';
       return;
     }
     host.innerHTML = state.ships.map(function (ship) {
@@ -692,6 +705,7 @@
 
   function renderImageList() {
     var host = $("image-list");
+    if (!logoUploadEnabled() || !host) return;
     if (!state.images.length) {
       host.innerHTML = '<p class="quiet">No custom images on the sheet.</p>';
       return;
@@ -800,7 +814,7 @@
       }
     } else if (pl.type === "piece") {
       inner += pathsMarkup(pl.piece.paths);
-    } else if (pl.type === "image") {
+    } else if (pl.type === "image" && logoUploadEnabled()) {
       var img = pl.image;
       if (pl.rotated) {
         inner += '<g transform="translate(' + pl.w + ' 0) rotate(90)">' +
@@ -1081,6 +1095,7 @@
   }
 
   async function addFiles(fileList) {
+    if (!logoUploadEnabled()) return;
     var notes = [];
     for (var i = 0; i < fileList.length; i++) {
       try {
@@ -1105,6 +1120,12 @@
   }
 
   function exportDoc() {
+    if (!logoUploadEnabled()) {
+      state.pages = state.pages.map(function (page) {
+        if (!(page.placements || []).some(function (pl) { return pl.type === "image"; })) return page;
+        return Object.assign({}, page, { placements: page.placements.filter(function (pl) { return pl.type !== "image"; }) });
+      });
+    }
     var guides = guidePaths();
     state.pages.forEach(function (page) {
       page.wPt = state.sheet.wPt;
@@ -1171,8 +1192,8 @@
           scale: shipScaleLabel(ship)
         };
       }),
-      imageCount: state.images.length,
-      imageNames: state.images.map(function (img) { return img.name; }),
+      imageCount: logoUploadEnabled() ? state.images.length : 0,
+      imageNames: logoUploadEnabled() ? state.images.map(function (img) { return img.name; }) : [],
       underbase: !!state.underbase,
       sheetCount: sheetCountValue()
     };
@@ -1360,7 +1381,7 @@
 
   function bind() {
     $("tab-ships").addEventListener("click", function () { showTab("ships"); });
-    $("tab-images").addEventListener("click", function () { showTab("images"); });
+    if (logoUploadEnabled()) $("tab-images").addEventListener("click", function () { showTab("images"); });
     $("tab-sheet").addEventListener("click", function () { showTab("sheet"); });
     Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (btn) {
       btn.addEventListener("click", function () {
@@ -1506,31 +1527,34 @@
     bindFontFile("name-font-btn", "name-font-file", "name");
     bindFontFile("registry-font-btn", "registry-font-file", "registry");
 
-    $("image-browse").addEventListener("click", function () { $("image-input").click(); });
-    $("image-input").addEventListener("change", function () {
-      if ($("image-input").files && $("image-input").files.length) addFiles($("image-input").files);
-      $("image-input").value = "";
-    });
-    var drop = $("image-drop");
-    drop.addEventListener("dragover", function (evt) { evt.preventDefault(); drop.classList.add("is-hot"); });
-    drop.addEventListener("dragleave", function () { drop.classList.remove("is-hot"); });
-    drop.addEventListener("drop", function (evt) {
-      evt.preventDefault();
-      drop.classList.remove("is-hot");
-      if (evt.dataTransfer && evt.dataTransfer.files) addFiles(evt.dataTransfer.files);
-    });
-    $("image-list").addEventListener("input", onImageField);
-    $("image-list").addEventListener("change", onImageField);
-    $("image-list").addEventListener("click", function (evt) {
-      var card = evt.target.closest(".image-card");
-      if (!card || evt.target.getAttribute("data-act") !== "del") return;
-      var id = card.getAttribute("data-id");
-      state.images = state.images.filter(function (image) {
-        if (image.id === id && image.url) URL.revokeObjectURL(image.url);
-        return image.id !== id;
+    if (logoUploadEnabled()) {
+      $("image-browse").addEventListener("click", function () { $("image-input").click(); });
+      $("image-input").addEventListener("change", function () {
+        if ($("image-input").files && $("image-input").files.length) addFiles($("image-input").files);
+        $("image-input").value = "";
       });
-      rebuild();
-    });
+      var drop = $("image-drop");
+      drop.addEventListener("dragover", function (evt) { evt.preventDefault(); drop.classList.add("is-hot"); });
+      drop.addEventListener("dragleave", function () { drop.classList.remove("is-hot"); });
+      drop.addEventListener("drop", function (evt) {
+        evt.preventDefault();
+        drop.classList.remove("is-hot");
+        if (evt.dataTransfer && evt.dataTransfer.files) addFiles(evt.dataTransfer.files);
+      });
+      $("image-list").addEventListener("input", onImageField);
+      $("image-list").addEventListener("change", onImageField);
+      $("image-list").addEventListener("click", function (evt) {
+        var card = evt.target.closest(".image-card");
+        if (!card || evt.target.getAttribute("data-act") !== "del") return;
+        var id = card.getAttribute("data-id");
+        state.images = state.images.filter(function (image) {
+          if (image.id === id && image.url) URL.revokeObjectURL(image.url);
+          return image.id !== id;
+        });
+        rebuild();
+      });
+
+    }
 
     $("preset-grid").addEventListener("click", function (evt) {
       var btn = evt.target.closest("button[data-preset]");
@@ -1701,7 +1725,9 @@
   }
 
   function showTab(name) {
-    ["ships", "images", "sheet"].forEach(function (tab) {
+    var tabs = logoUploadEnabled() ? ["ships", "images", "sheet"] : ["ships", "sheet"];
+    if (tabs.indexOf(name) < 0) name = "ships";
+    tabs.forEach(function (tab) {
       var on = tab === name;
       $("tab-" + tab).setAttribute("aria-selected", on ? "true" : "false");
       $("panel-" + tab).hidden = !on;
