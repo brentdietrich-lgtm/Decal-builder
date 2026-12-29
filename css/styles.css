@@ -100,7 +100,8 @@ h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.03em; }
 
 .tabs { display: flex; gap: 6px; position: sticky; top: 0; z-index: 2; background: rgba(12, 16, 20, 0.94); padding-bottom: 10px; }
 .tabs button {
-  flex: 1;
+  flex: 1 0 auto;
+  white-space: nowrap;
   border: 1px solid var(--line);
   background: transparent;
   color: var(--muted);
@@ -330,6 +331,7 @@ input[type="range"] { width: 100%; accent-color: var(--brass); }
 }
 @media (max-width: 640px) {
   h1 { font-size: 20px; }
+  .tabs button { padding-left: 4px; padding-right: 4px; }
   .image-fields { grid-template-columns: 1fr 1fr; }
   .metrics { grid-template-columns: 1fr; }
   .metrics dd { text-align: left; }

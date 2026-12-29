@@ -438,7 +438,7 @@
   function renderShipList() {
     var host = $("ship-list");
     if (!state.ships.length) {
-      host.innerHTML = '<p class="quiet">No ships yet. Add one, or put artwork on the Images tab.</p>';
+      host.innerHTML = '<p class="quiet">No ships yet. Add one, or put artwork on the Upload ship logo tab.</p>';
       return;
     }
     host.innerHTML = state.ships.map(function (ship) {
