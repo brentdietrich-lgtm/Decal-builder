@@ -637,6 +637,52 @@
   // then two thin parallel red pinstripes running aft with an open gap between
   // them, ending in matching slanted tips. Drawn with the forward end on the
   // left; opts.mirror flips it for the port nacelle.
+  // Movie emblem redrawn from Brent's reference. Drawn pointing forward (left).
+  function movieEmblemPaths(x, cy, diameter) {
+    var scale = diameter / 180;
+    var black = "#141414", red = "#d34330", gray = "#a2a39d";
+    function arc(cx, y, r) {
+      var p = new Path();
+      p.m(cx + r, y);
+      var k = r * 0.5522847498;
+      p.c(cx + r, y + k, cx + k, y + r, cx, y + r);
+      p.c(cx - k, y + r, cx - r, y + k, cx - r, y);
+      p.c(cx - r, y - k, cx - k, y - r, cx, y - r);
+      p.c(cx + k, y - r, cx + r, y - k, cx + r, y);
+      p.z();
+      return p.cmds;
+    }
+    var outer = new Path();
+    outer.m(14, 64);
+    outer.c(76, 72, 169, 91, 243, 132);
+    outer.c(178, 169, 91, 198, 6, 211);
+    outer.c(39, 184, 87, 143, 98, 115);
+    outer.c(106, 94, 57, 81, 14, 64);
+    outer.z();
+
+    var inner = new Path();
+    inner.m(65, 77);
+    inner.c(120, 84, 178, 104, 225, 133);
+    inner.c(177, 162, 99, 190, 32, 200);
+    inner.c(58, 175, 96, 145, 104, 123);
+    inner.c(112, 101, 91, 88, 65, 77);
+    inner.z();
+
+    return [
+      { cmds: arc(120, 134.5, 90), fill: black },
+      { cmds: arc(120, 134.5, 82), fill: red },
+      { cmds: outer.cmds, fill: black },
+      { cmds: inner.cmds, fill: gray }
+    ].map(function (p) {
+      return {
+        fill: p.fill,
+        cmds: mapCmds(p.cmds, function (px, py) {
+          return [x + (243 - px) * scale, cy + (py - 134.5) * scale];
+        })
+      };
+    });
+  }
+
   function buildTngPennant(opts) {
     var t = Math.max(opts.thickness, 0.15);
     var H = t * 1.7;
@@ -654,6 +700,7 @@
     var bot = cy + H / 2;
     var x0 = ow * 2;
     var paths = [];
+    var pxEnd = 0;
     function poly(pts) {
       var p = new Path();
       p.m(pts[0][0], pts[0][1]);
@@ -663,15 +710,28 @@
     }
     // Gold arrowhead pointing forward (left), dark outline.
     var ax = x0 + arrowL;
+    if (opts.movie) {
+      var emblemH = H * 2.5;
+      paths = paths.concat(movieEmblemPaths(x0, cy, emblemH));
+      // Leave room behind the two aft tips as well as the circle.
+      ax = x0 + emblemH * (243 - 6) / 180;
+    } else {
     paths.push({ cmds: poly([[x0, cy], [ax, top - ow], [ax - H * 0.28, cy], [ax, bot + ow]]), fill: "#1d1d1d" });
     paths.push({ cmds: poly([[x0 + ow * 2.2, cy], [ax - ow * 1.2, top + ow * 0.6], [ax - H * 0.28 - ow * 0.6, cy], [ax - ow * 1.2, bot - ow * 0.6]]), fill: CRESCENT });
+    }
     // Solid forward head: front edge notched to nest behind the arrowhead.
     var hx0 = ax + gapTip;
     var hx1 = hx0 + headL;
-    paths.push({ cmds: poly([[hx0 + notch, top], [hx1, top], [hx1, bot], [hx0 + notch, bot], [hx0, cy]]), fill: stripe });
+    if (opts.movie) {
+      paths.push({ cmds: poly([[hx0 + H * 0.25, top], [hx1, top], [hx1, bot], [hx0, bot]]), fill: stripe });
+      // Keep the same stripe length behind the larger emblem.
+      pxEnd = x0 + length + (ax - (x0 + arrowL));
+    } else {
+      paths.push({ cmds: poly([[hx0 + notch, top], [hx1, top], [hx1, bot], [hx0 + notch, bot], [hx0, cy]]), fill: stripe });
+    }
     // Twin pinstripes.
     var px0 = hx1;
-    var px1 = x0 + length;
+    var px1 = opts.movie ? pxEnd : x0 + length;
     paths.push({ cmds: poly([[px0, top], [px1, top], [px1 - aftBevel, top + lineW], [px0, top + lineW]]), fill: stripe });
     paths.push({ cmds: poly([[px0, bot - lineW], [px1 - aftBevel, bot - lineW], [px1, bot], [px0, bot]]), fill: stripe });
     var out = paths;
@@ -681,7 +741,7 @@
         return { cmds: mapCmds(pth.cmds, function (x, y) { return [w - x, y]; }), fill: pth.fill };
       });
     }
-    return { paths: out, length: length, thickness: H, chevron: hx1 };
+    return { paths: out, length: opts.movie ? px1 - x0 : length, thickness: H, chevron: hx1 };
   }
 
   function facePair(fontOrFonts) {
@@ -898,10 +958,10 @@
       // TNG: twin-pinstripe pennants (reference 33 (A)). The nacelle registry
       // is not cut into the stripes; it prints as its own line beside them.
       if (nacelles === 2) {
-        var tngOpp = buildTngPennant({ length: stripeMin, thickness: stripeThk, stripe: stripe, mirror: true });
+        var tngOpp = buildTngPennant({ length: stripeMin, thickness: stripeThk, stripe: stripe, mirror: true, movie: movie });
         pieces.push(piece(sid + ":pennant-opposite", "pennant-opposite", who + " · port nacelle pennant", tngOpp.paths, 0.1));
       }
-      var tngPen = buildTngPennant({ length: stripeMin, thickness: stripeThk, stripe: stripe });
+      var tngPen = buildTngPennant({ length: stripeMin, thickness: stripeThk, stripe: stripe, movie: movie });
       pieces.push(piece(sid + ":pennant", "pennant", who + " · nacelle pennant", tngPen.paths, 0.1));
       metrics.stripeLenMm = tngPen.length;
       metrics.chevronMm = tngPen.chevron;
