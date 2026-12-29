@@ -723,6 +723,12 @@
     var price = Geo.sheetPrice(sheet);
     function dollars(n) { return "$" + n.toFixed(2); }
     var count = sheetCountValue();
+    if (fulfillmentChoice() === "pdf") {
+      $("price-tier").textContent = "PDF download";
+      $("price-print").textContent = dollars(10);
+      $("price-total").textContent = dollars(10);
+      return;
+    }
     $("price-tier").textContent = price.tier + (count > 1 ? " × " + count : "");
     $("price-print").textContent = dollars(Math.round(price.print * count * 100) / 100);
     $("price-total").textContent = dollars(Math.round(price.print * count * 100) / 100);
@@ -1101,6 +1107,11 @@
     return era === "tng" ? "Next Generation (TNG)" : "Original Series (TOS)";
   }
 
+  function fulfillmentChoice() {
+    var pdf = $("fulfill-pdf");
+    return pdf && pdf.checked ? "pdf" : "print";
+  }
+
   function sheetCountValue() {
     var n = Math.floor(num(state.sheetCount, 1));
     if (!isFinite(n) || n < 1) n = 1;
@@ -1273,6 +1284,7 @@
         notes: notes,
         pdfBase64: bytesToBase64(bytes),
         sheetCount: sheetCountValue(),
+        fulfillment: fulfillmentChoice(),
         order: orderDetails()
       };
       var res = await fetch("/api/submit-order", {
@@ -1282,7 +1294,16 @@
       });
       var data = null;
       try { data = await res.json(); } catch (err) { data = null; }
-      if (res.ok && data && data.ok && data.checkoutUrl && /^https:\/\/(www\.)?littlemetalspaceships\.com\/cart\//.test(data.checkoutUrl)) {
+      if (res.ok && data && data.ok && data.fulfillment === "pdf" && data.downloadUrl && /^\/download\/[A-Za-z0-9_-]{43}(\?|$)/.test(data.downloadUrl)) {
+        try { localStorage.setItem("lms-pdf-download", data.downloadUrl); } catch (err) { /* private mode */ }
+        status.textContent = data.message || "Order sent. Opening your PDF download page…";
+        window.location.assign(data.downloadUrl);
+        return;
+      } else if (res.ok && data && data.ok && data.fulfillment === "pdf" && data.checkoutUrl && /^https:\/\/(www\.)?littlemetalspaceships\.com\/cart\//.test(data.checkoutUrl)) {
+        status.textContent = "Your PDF will be emailed to you after payment. Taking you to Shopify checkout…";
+        window.location.assign(data.checkoutUrl);
+        return;
+      } else if (res.ok && data && data.ok && data.checkoutUrl && /^https:\/\/(www\.)?littlemetalspaceships\.com\/cart\//.test(data.checkoutUrl)) {
         status.textContent = data.message || "Order sent. Taking you to Shopify checkout…";
         window.location.assign(data.checkoutUrl);
         return;
@@ -1506,6 +1527,18 @@
     $("page-next").addEventListener("click", function () { state.pageIndex += 1; renderPreview(); renderStatus(); });
     $("repack").addEventListener("click", rebuild);
     $("download-proof").addEventListener("click", downloadProof);
+    try {
+      var savedDownload = localStorage.getItem("lms-pdf-download");
+      if (savedDownload && /^\/download\/[A-Za-z0-9_-]{43}(\?|$)/.test(savedDownload) && $("order-status")) {
+        var link = document.createElement("a");
+        link.href = savedDownload;
+        link.textContent = "Your PDF download page";
+        $("order-status").appendChild(link);
+      }
+    } catch (err) { /* private mode */ }
+    ["fulfill-print", "fulfill-pdf"].forEach(function (id) {
+      if ($(id)) $(id).addEventListener("change", function () { renderSheetControls(); });
+    });
     $("submit-order").addEventListener("click", function () {
       submitOrder();
     });

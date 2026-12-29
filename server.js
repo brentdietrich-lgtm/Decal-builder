@@ -4,6 +4,7 @@ var http = require("http");
 var https = require("https");
 var fs = require("fs");
 var path = require("path");
+var pdfDownloads = require("./pdf-download");
 
 var ROOT = __dirname;
 var MAX_BODY = 12 * 1024 * 1024;
@@ -99,13 +100,18 @@ function shipSummary(order) {
   return text;
 }
 
-function buildCheckoutUrl(input, orderRef) {
+function buildCheckoutUrl(input, orderRef, downloadPageUrl) {
   var cfg = shopifyConfig();
   if (!cfg.ok) return null;
+  var pdf = input.fulfillment === "pdf";
+  var pdfId = pdfDownloads.pdfVariantId();
+  if (pdf && !pdfId) return null;
   var key = tierKey(input.order.tier);
   if (!key) return null;
-  var count = input.sheetCount;
-  var note = "Custom Decal Order " + orderRef + " | " + tierLabel(input.order.tier) + " x" + count + " | " + shipSummary(input.order);
+  var count = pdf ? 1 : input.sheetCount;
+  var note = pdf
+    ? "PDF Download Order " + orderRef + " | PDF download $10.00 | " + tierLabel(input.order.tier) + " | " + shipSummary(input.order)
+    : "Custom Decal Order " + orderRef + " | " + tierLabel(input.order.tier) + " x" + count + " | " + shipSummary(input.order);
   if (input.notes) {
     var extra = input.notes.replace(/\s+/g, " ").trim();
     if (extra.length > 300) extra = extra.slice(0, 297).trim() + "...";
@@ -115,7 +121,11 @@ function buildCheckoutUrl(input, orderRef) {
   params.set("checkout[email]", input.customerEmail);
   params.set("note", note);
   params.set("attributes[Decal_Order_Ref]", orderRef);
-  return "https://" + cfg.domain + "/cart/" + cfg.ids[key] + ":" + count + "?" + params.toString();
+  if (pdf) {
+    params.set("attributes[Decal_Fulfillment]", "PDF download");
+    if (downloadPageUrl) params.set("attributes[Decal_Download_Page]", downloadPageUrl);
+  }
+  return "https://" + cfg.domain + "/cart/" + (pdf ? pdfId : cfg.ids[key]) + ":" + count + "?" + params.toString();
 }
 
 function money(n) {
@@ -146,6 +156,8 @@ function pdfInfo(buf) {
 
 function validateOrder(body) {
   if (!body || typeof body !== "object") return { error: "The order was empty." };
+  var fulfillment = body.fulfillment == null || body.fulfillment === "" ? "print" : String(body.fulfillment);
+  if (fulfillment !== "print" && fulfillment !== "pdf") return { error: "Choose color print or PDF download." };
   var name = oneLine(body.customerName, 80);
   var email = oneLine(body.customerEmail, 120);
   var notes = cleanText(body.notes, 2000);
@@ -195,6 +207,7 @@ function validateOrder(body) {
   if (!pdf) return { error: "The print file was missing or too large to send." };
   return {
     value: {
+      fulfillment: fulfillment,
       sheetCount: sheetCount,
       customerName: name,
       customerEmail: email,
@@ -221,14 +234,22 @@ function buildMessage(input, info) {
   var order = input.order;
   var print = priceFromTier(order.tier);
   var count = input.sheetCount || 1;
-  var lines = [
-    "Print-ready PDF attached. It has no watermark.",
-    "Order reference: " + (input.orderRef || "(none)"),
-    "Print at Actual size / 100%. Fit-to-page will change the decal size.",
-    "",
-    "Customer: " + input.customerName,
-    "Email: " + input.customerEmail
-  ];
+  var pdf = input.fulfillment === "pdf";
+  var lines = [];
+  if (pdf) {
+    lines.push("PDF-DOWNLOAD ORDER - the customer chose to download the PDF for $10.00. Do not print or ship this unless they also order printing.");
+    lines.push("Customer email: " + input.customerEmail);
+    lines.push(input.automaticDelivery
+      ? "Automatic release is on: the customer can download the PDF from the builder download page once Shopify confirms payment."
+      : "Automatic release is off: after payment, email the attached PDF to the customer yourself.");
+    lines.push("");
+  }
+  lines.push("Print-ready PDF attached. It has no watermark.");
+  lines.push("Order reference: " + (input.orderRef || "(none)"));
+  lines.push("Print at Actual size / 100%. Fit-to-page will change the decal size.");
+  lines.push("");
+  lines.push("Customer: " + input.customerName);
+  lines.push("Email: " + input.customerEmail);
   if (input.notes) {
     lines.push("Notes:");
     lines.push(input.notes);
@@ -256,9 +277,16 @@ function buildMessage(input, info) {
   }
   lines.push("");
   lines.push("Estimated price:");
-  lines.push("Sheets: " + count);
-  lines.push("Sheet price: " + money(print) + (count > 1 ? " × " + count + " = " + money(round2(print * count)) : ""));
-  lines.push("Estimated total: " + money(round2(print * count + SETUP)) + " (before shipping, no setup fee)");
+  if (pdf) {
+    lines.push("Fulfillment: PDF download");
+    lines.push("PDF download: " + money(pdfDownloads.PDF_PRICE) + " (flat, quantity 1, no printed sheets, no shipping)");
+    lines.push("Estimated total: " + money(pdfDownloads.PDF_PRICE));
+  } else {
+    lines.push("Fulfillment: Color print");
+    lines.push("Sheets: " + count);
+    lines.push("Sheet price: " + money(print) + (count > 1 ? " × " + count + " = " + money(round2(print * count)) : ""));
+    lines.push("Estimated total: " + money(round2(print * count + SETUP)) + " (before shipping, no setup fee)");
+  }
   lines.push("The customer was sent to Shopify checkout for this amount. Match the Shopify order by the Decal_Order_Ref attribute.");
   if (info && info.pages) {
     lines.push("");
@@ -274,13 +302,16 @@ function buildEmail(input) {
   var count = input.sheetCount || 1;
   var total = money(round2(print * count + SETUP));
   var ref = input.orderRef || "";
+  var pdf = input.fulfillment === "pdf";
   return {
     from: process.env.ORDER_FROM_EMAIL || "Little Metal Spaceships <onboarding@resend.dev>",
     to: [TO],
     reply_to: input.customerEmail,
-    subject: "Custom Decal Order " + ref + " - " + tierLabel(input.order.tier) + " (" + total + ")",
+    subject: pdf
+      ? "PDF DOWNLOAD order " + ref + " - " + input.customerEmail + " ($10.00)"
+      : "Custom Decal Order " + ref + " - " + tierLabel(input.order.tier) + " (" + total + ")",
     text: buildMessage(input, info),
-    attachments: [{ filename: (ref || "LMS-decal-sheet") + ".pdf", content: input.pdfBase64 }]
+    attachments: [{ filename: (pdf ? "PDF-DOWNLOAD-" : "") + (ref || "LMS-decal-sheet") + ".pdf", content: input.pdfBase64 }]
   };
 }
 
@@ -352,7 +383,7 @@ function safeFile(urlPath) {
   if (pathname.indexOf("\0") >= 0) return null;
   var full = path.normalize(path.join(ROOT, pathname));
   if (full !== ROOT && full.indexOf(ROOT + path.sep) !== 0) return null;
-  if (path.basename(full) === "server.js") return null;
+  if (path.basename(full) === "server.js" || path.basename(full) === "pdf-download.js") return null;
   return full;
 }
 
@@ -396,6 +427,7 @@ function createServer(options) {
       });
       return;
     }
+    if (pdfDownloads.route(req, res, opts)) return;
     if (req.method === "GET" || req.method === "HEAD") {
       serveStatic(req, res);
       return;
@@ -443,7 +475,18 @@ async function handleOrder(req, res, opts, hits) {
   }
   var orderRef = makeOrderRef();
   checked.value.orderRef = orderRef;
-  var checkoutUrl = buildCheckoutUrl(checked.value, orderRef);
+  var isPdf = checked.value.fulfillment === "pdf";
+  var pdfToken = null;
+  var checkoutUrl;
+  if (isPdf) {
+    // Hold the PDF before emailing so the email can say whether automatic release will work.
+    pdfToken = pdfDownloads.storePending(opts, checked.value, orderRef);
+    checked.value.automaticDelivery = !!pdfToken && pdfDownloads.automaticReleaseOn(opts);
+    var pendingPage = pdfToken ? pdfDownloads.publicBase(opts) + "/download/" + pdfToken : null;
+    checkoutUrl = buildCheckoutUrl(checked.value, orderRef, pendingPage);
+  } else {
+    checkoutUrl = buildCheckoutUrl(checked.value, orderRef);
+  }
   if (!checkoutUrl) {
     sendJson(res, 503, { ok: false, error: "Shopify checkout is not configured on the server yet. Nothing was sent and you have not been charged." });
     return;
@@ -467,6 +510,19 @@ async function handleOrder(req, res, opts, hits) {
   } catch (err) {
     console.error("Resend request failed");
     sendJson(res, 502, { ok: false, error: "The mail service could not be reached. Nothing was sent. Try again in a moment." });
+    return;
+  }
+  if (isPdf) {
+    var token = pdfToken;
+    sendJson(res, 200, {
+      ok: true,
+      orderRef: orderRef,
+      fulfillment: "pdf",
+      checkoutUrl: checkoutUrl,
+      downloadUrl: token ? pdfDownloads.downloadUrl(opts, token, checkoutUrl) : null,
+      automaticDelivery: !!token && pdfDownloads.automaticReleaseOn(opts),
+      message: "PDF download order " + orderRef + " sent. Taking you to Shopify checkout…"
+    });
     return;
   }
   sendJson(res, 200, {

@@ -69,3 +69,17 @@ Run this server and point the shop at it. The page needs `/api/submit-order` on 
 ## Saved on this computer
 
 Sheet choices, the era, the two font choices, and the ship list are stored in this browser under `lms-decal-builder-v1`. Images and a font loaded from this computer are kept for the session. Open the page with `?fresh=1` to start from the example fleet in The Original Series.
+
+## PDF download option
+
+The Sheet size tab has a Delivery choice: **Color print** (default) or **PDF download · $10.00**.
+
+- Color print works as before: the sheet variant for the chosen size, times the number of sheets, and the customer does not get the PDF.
+- PDF download charges the hidden Shopify product "Custom Decal PDF Download" (variant 51431194951855, override with SHOPIFY_VARIANT_PDF), quantity 1, $10.00. Before the customer goes to checkout, Brent is emailed the PDF with the subject "PDF DOWNLOAD order <ref> - <customer email> ($10.00)".
+- After submitting, the customer lands on a builder download page at /download/<token>. The token is random (32 bytes) and the link expires after 72 hours (PDF_DOWNLOAD_TTL_HOURS). The Pay $10.00 button opens Shopify checkout in a new tab, so the download page stays open and checks for payment. The builder also remembers the page and shows a "Your PDF download page" link. The page URL is saved on the Shopify order as the Decal_Download_Page attribute.
+
+Automatic release needs SHOPIFY_WEBHOOK_SECRET, the signing secret shown under Settings > Notifications > Webhooks in Shopify admin. Create a webhook there for Order payment (orders/paid), format JSON, URL https://lms-decal-builder.onrender.com/api/shopify/orders-paid. The endpoint checks the X-Shopify-Hmac-Sha256 signature and releases the PDF only when the order is paid, not cancelled, contains the PDF variant, and carries the matching Decal_Order_Ref.
+
+If SHOPIFY_WEBHOOK_SECRET is not set, automatic release stays off. The download page tells the customer the PDF will be emailed after payment, and Brent's email says to send it himself.
+
+Pending PDFs are stored on the local filesystem (PDF_STORE_DIR, default the system temp folder). On Render's free plan that storage is ephemeral, so a restart, redeploy, or spin-down after inactivity deletes pending files. Brent's emailed copy is the fallback.

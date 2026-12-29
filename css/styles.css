@@ -430,3 +430,12 @@ input[type="range"] { width: 100%; accent-color: var(--brass); }
   background: var(--brass);
   border-color: var(--brass);
 }
+
+.choice-list { display: flex; flex-direction: column; gap: 6px; }
+.choice {
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 10px; cursor: pointer;
+}
+.choice:has(input:checked) { border-color: var(--line-strong); background: rgba(224, 170, 106, 0.08); }
+.choice input { accent-color: var(--brass); margin: 0; }
