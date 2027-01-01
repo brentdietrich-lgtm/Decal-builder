@@ -95,3 +95,26 @@ Automatic release needs SHOPIFY_WEBHOOK_SECRET, the signing secret shown under S
 If SHOPIFY_WEBHOOK_SECRET is not set, automatic release stays off. The download page tells the customer the PDF will be emailed after payment, and Brent's email says to send it himself.
 
 Pending PDFs are stored on the local filesystem (PDF_STORE_DIR, default the system temp folder). On Render's free plan that storage is ephemeral, so a restart, redeploy, or spin-down after inactivity deletes pending files. Brent's emailed copy is the fallback.
+
+## Custom Decal Sheet Tool (`/custom`)
+
+A separate custom decal sheet builder is served at `/custom` for non-Trek custom requests. The existing Star Trek builder at `/` remains unchanged and continues to respect `PDF_DOWNLOAD_ENABLED=false` and `LOGO_UPLOAD_ENABLED=false`.
+
+### Features
+- **Mode toggle:** switch between **Start from a template** (text, outlines, badges, numbers, accent stripes) and **Upload my art** (SVG and PNG uploads), or combine both on one sheet.
+- **Upload mode:** SVG and PNG files (up to 5 MB each, up to 20 files), mm sizing with aspect ratio locked, quantity per item (up to 40), auto-packing onto the sheet, low-resolution PNG warnings (< 300 DPI), thin SVG stroke warnings (< 0.15 mm), and SVG sanitization (strips `<script>`, `<foreignObject>`, event handlers, external references, and unsafe URIs).
+- **Fonts:** bundled Liberation Sans (built-in sans-serif) plus customer `.ttf` / `.otf` font upload (up to 2 MB).
+- **Rights confirmation:** required checkbox confirming ownership/permission to print uploaded artwork and fonts, enforced on both client and server.
+
+### Pricing & Shopify Variant Environment Variables
+Sheet sizes and prices match the Trek builder: Quarter ($10.95), Half ($19.95), Full ($29.95).
+
+Optional environment variables for a separate Shopify product (defaulting to the Trek variant IDs if unset):
+- `CUSTOM_VARIANT_QUARTER` (default `51274415145135`)
+- `CUSTOM_VARIANT_HALF` (default `51274415177903`)
+- `CUSTOM_VARIANT_FULL` (default `51274415210671`)
+
+Checkout permalinks include `attributes[Decal_Order_Ref]` and `attributes[Decal_Tool]=Custom upload`.
+
+### Order Email & Attachment Size Limits
+`POST /api/submit-custom-order` emails Brent the print-ready sheet PDF plus original uploaded artwork (re-sanitized for SVGs) and any uploaded font via Resend. To stay safely within Resend's 40 MB total email payload limit (after base64 expansion), attachments are capped at 24 MB decoded bytes. The print-ready sheet PDF is always attached first; if original source files exceed the remaining budget, they are omitted from the email and clearly listed in the email body so Brent can request them by replying to the customer.

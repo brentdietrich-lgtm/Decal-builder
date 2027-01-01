@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Custom Decal Sheet · Little Metal Spaceships</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23e0aa6a' stroke-width='2'/%3E%3Crect x='3' y='14' width='6' height='4' rx='2' fill='%23e0aa6a'/%3E%3Crect x='23' y='14' width='6' height='4' rx='2' fill='%23e0aa6a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/custom.css">
+</head>
+<body>
+  <div id="boot">Preparing the custom decal sheet engine…</div>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#172028" stroke="#e0aa6a" stroke-opacity="0.5"/>
+          <rect x="14" y="14" width="36" height="36" rx="6" fill="none" stroke="#f3d7b0" stroke-width="2"/>
+          <path d="M22 38 l8 -12 l6 8 l4 -5 l6 9 Z" fill="none" stroke="#8fd0c6" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="25" cy="24" r="3" fill="#e0aa6a"/>
+        </svg>
+        <div>
+          <p class="eyebrow">Little Metal Spaceships</p>
+          <h1>Custom Decal Sheet</h1>
+        </div>
+      </div>
+      <div class="stats">
+        <a class="tool-link" href="/">Star Trek Builder</a>
+        <span class="stat" id="stat-sheet">Sheet</span>
+        <span class="stat" id="stat-util">0% used</span>
+        <span class="stat" id="stat-page">Page 1</span>
+      </div>
+    </header>
+
+    <nav class="guide-bar" aria-label="Design and order">
+      <p id="guide-intro">Build custom waterslide decals from templates or your own SVG / PNG art. Same sheet prices, printed in color and mailed to you.</p>
+      <div class="guide-actions">
+        <button type="button" class="ghost guide-mobile" id="guide-design" data-go="design">Start designing</button>
+        <button type="button" class="primary" id="guide-order" data-go="order">Review &amp; order</button>
+      </div>
+    </nav>
+
+    <div class="layout">
+      <aside class="panel">
+        <div class="block mode-switch-block">
+          <h2>Build mode</h2>
+          <div class="mode-toggle" role="group" aria-label="Decal build mode">
+            <button type="button" id="mode-template" aria-pressed="false">
+              <span>Start from a template</span>
+              <small id="mode-template-count">Text &amp; markings</small>
+            </button>
+            <button type="button" id="mode-upload" aria-pressed="true">
+              <span>Upload my art</span>
+              <small id="mode-upload-count">SVG &amp; PNG</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Custom sheet steps" style="margin-top:10px">
+          <button type="button" role="tab" id="tab-design" aria-controls="panel-design" aria-selected="true">Design sheet</button>
+          <button type="button" role="tab" id="tab-sheet" aria-controls="panel-sheet" aria-selected="false">Size &amp; order</button>
+        </div>
+
+        <div id="panel-design" role="tabpanel" aria-labelledby="tab-design">
+          <!-- UPLOAD MODE -->
+          <section id="section-upload">
+            <div class="block">
+              <h2>Upload SVG or PNG artwork</h2>
+              <div id="upload-drop" class="drop">
+                <strong>Drop SVG or PNG files here</strong>
+                <span class="quiet">Up to 5 MB per file · up to 20 files · auto-packed onto your sheet</span>
+                <div style="margin-top:10px">
+                  <button type="button" class="primary" id="upload-browse">Choose SVG / PNG files</button>
+                </div>
+              </div>
+              <input id="upload-input" type="file" accept=".svg,.png,image/svg+xml,image/png" multiple hidden>
+              <p class="export-status" id="upload-status" role="status"></p>
+            </div>
+
+            <div class="block">
+              <h2>Artwork on this sheet</h2>
+              <div id="upload-list" class="image-list"></div>
+            </div>
+
+            <div class="block next-steps">
+              <button type="button" class="ghost" id="upload-to-template">Add text or markings</button>
+              <button type="button" class="primary" id="upload-next-order" data-go="order">Choose sheet size &amp; order</button>
+            </div>
+          </section>
+
+          <!-- TEMPLATE MODE -->
+          <section id="section-template" hidden>
+            <div class="block">
+              <h2>Template markings on this sheet</h2>
+              <div id="template-list" class="ship-list"></div>
+              <div class="row-actions fleet-actions" style="margin-top:8px">
+                <button type="button" class="primary" id="add-template">Add marking</button>
+                <button type="button" class="ghost" id="clear-templates">Clear markings</button>
+              </div>
+            </div>
+
+            <div class="block editor" id="template-editor">
+              <h2>Edit selected marking</h2>
+              <label class="field"><span>Template style</span>
+                <select id="tpl-style">
+                  <option value="text">Text / callsign</option>
+                  <option value="outline">Outlined text</option>
+                  <option value="badge">Bordered label / badge</option>
+                  <option value="number">Number / serial block</option>
+                  <option value="stripe">Accent stripe bar</option>
+                </select>
+              </label>
+              <label class="field" id="tpl-text-field"><span>Text</span>
+                <input id="tpl-text" type="text" autocomplete="off" spellcheck="false" maxlength="80" value="SQUADRON 01">
+              </label>
+              <div class="grid-2">
+                <label class="field"><span id="tpl-height-label">Letter height (mm)</span>
+                  <input id="tpl-height" type="number" min="1" max="40" step="0.1" value="4">
+                </label>
+                <label class="field"><span>Copies</span>
+                  <input id="tpl-copies" type="number" min="1" max="40" step="1" value="2">
+                </label>
+              </div>
+              <label class="field"><span>Orientation</span>
+                <select id="tpl-orientation">
+                  <option value="horizontal">Horizontal</option>
+                  <option value="sideways">Sideways (90°)</option>
+                </select>
+              </label>
+              <div class="field"><span>Ink color</span><div id="tpl-ink-swatches" class="swatches"></div></div>
+            </div>
+
+            <div class="block">
+              <h2>Font</h2>
+              <div class="font-box">
+                <div class="font-current">
+                  <span>Active: <strong id="font-active-name">Liberation Sans (built-in)</strong></span>
+                  <button type="button" class="ghost" id="font-reset" hidden>Use built-in</button>
+                </div>
+                <div class="row-actions">
+                  <button type="button" class="ghost" id="font-upload-btn">Upload custom font (.ttf / .otf)</button>
+                </div>
+                <input id="custom-font-input" type="file" accept=".ttf,.otf,font/ttf,font/otf" hidden>
+                <p class="hint" id="font-status" role="status">Built-in sans-serif is ready to use, or upload your own .ttf / .otf font (up to 2 MB).</p>
+              </div>
+            </div>
+
+            <div class="block next-steps">
+              <button type="button" class="ghost" id="template-to-upload">Upload SVG / PNG art</button>
+              <button type="button" class="primary" id="template-next-order" data-go="order">Choose sheet size &amp; order</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- SIZE & ORDER -->
+        <section id="panel-sheet" role="tabpanel" aria-labelledby="tab-sheet" hidden>
+          <div class="block">
+            <h2>Choose a sheet size</h2>
+            <div id="preset-grid" class="preset-grid"></div>
+            <div class="row-actions" style="margin-top:8px">
+              <button type="button" class="ghost" id="sheet-landscape" aria-pressed="false">Use landscape orientation</button>
+            </div>
+            <p class="hint" id="sheet-note"></p>
+          </div>
+
+          <details class="block advanced" id="advanced-print">
+            <summary>Advanced print settings (optional)</summary>
+            <p class="hint">The default settings work for most sheets.</p>
+            <div class="grid-2">
+              <label class="field"><span>Space around each decal (mm)</span><input id="cut-margin" type="number" min="0" max="10" step="0.1" value="1.5"></label>
+              <label class="field"><span>Space at sheet edge (mm)</span><input id="sheet-margin" type="number" min="0" max="20" step="0.5" value="4"></label>
+            </div>
+            <div class="checks">
+              <label class="check"><input id="opt-calib" type="checkbox" checked><span>Calibration bar, 50 mm / 2 in</span></label>
+              <label class="check"><input id="opt-crop" type="checkbox" checked><span>Crop marks</span></label>
+              <label class="check"><input id="opt-underbase" type="checkbox" checked><span>White underbase for colored ink</span></label>
+            </div>
+            <label class="field"><span>Underbase bleed (mm)</span>
+              <input id="opt-bleed" type="number" min="0" max="1" step="0.05" value="0.15">
+            </label>
+            <div class="row-actions" style="margin-top:8px">
+              <button type="button" class="ghost" id="auto-pack">Re-pack sheet</button>
+            </div>
+          </details>
+
+          <div class="block order-block">
+            <h2>Order printed decals</h2>
+            <div class="price-box">
+              <div class="price-row"><span id="price-tier">Quarter sheet</span><strong id="price-print">$10.95</strong></div>
+              <label class="field" style="margin-top:8px"><span>Number of sheets</span>
+                <input id="sheet-count" type="number" min="1" max="50" step="1" value="1">
+              </label>
+              <div class="price-row price-total"><span>Total (before shipping)</span><strong id="price-total">$10.95</strong></div>
+            </div>
+            <p class="hint">Your print-ready sheet PDF and original uploaded files are emailed to Brent, then you complete checkout in Shopify.</p>
+
+            <label class="field"><span>Your name</span>
+              <input id="order-name" type="text" autocomplete="name" placeholder="Jane Doe">
+            </label>
+            <label class="field"><span>Email</span>
+              <input id="order-email" type="email" autocomplete="email" placeholder="you@example.com">
+            </label>
+            <label class="field"><span>Notes for Brent (optional)</span>
+              <textarea id="order-notes" rows="3" placeholder="Color matching notes, white ink requests, or special instructions"></textarea>
+            </label>
+
+            <div class="rights-box">
+              <label class="check">
+                <input id="rights-confirm" type="checkbox">
+                <span>I confirm I own or have permission to print all uploaded artwork and fonts.</span>
+              </label>
+            </div>
+
+            <div class="row-actions" style="margin-top:12px">
+              <button type="button" class="primary" id="submit-order" style="flex:1">Send &amp; pay at checkout</button>
+            </div>
+            <p class="export-status" id="order-status" role="status"></p>
+          </div>
+        </section>
+      </aside>
+
+      <section class="stage-col">
+        <div class="stage-bar">
+          <span class="preview-label">Preview background</span>
+          <div class="seg" role="group" aria-label="Preview background">
+            <button type="button" id="bg-white" data-bg="white">White</button>
+            <button type="button" id="bg-light" data-bg="light" aria-pressed="true">Checkered</button>
+            <button type="button" id="bg-dark" data-bg="dark">Dark check</button>
+          </div>
+          <div class="seg" role="group" aria-label="Zoom">
+            <button type="button" id="zoom-fit">Fit sheet</button>
+            <button type="button" id="zoom-marks" aria-pressed="true">Zoom to decals</button>
+            <button type="button" id="zoom-actual">Actual size</button>
+          </div>
+          <label class="quiet">Zoom <input id="zoom-range" type="range" min="0.6" max="16" step="0.05" value="2"></label>
+        </div>
+        <div id="warnings"></div>
+        <div id="stage-scroll">
+          <div id="sheet-wrap"></div>
+        </div>
+        <div class="stage-foot">
+          <div class="seg">
+            <button type="button" id="page-prev" aria-label="Previous page">Prev</button>
+            <button type="button" id="page-label" disabled>1 / 1</button>
+            <button type="button" id="page-next" aria-label="Next page">Next</button>
+          </div>
+          <p class="quiet" id="stage-detail"></p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/js/vendor/opentype.min.js"></script>
+  <script src="/js/vendor/pdf-lib.min.js"></script>
+  <script src="/js/font-data.js"></script>
+  <script src="/js/geometry.js"></script>
+  <script src="/js/pack.js"></script>
+  <script src="/js/export.js"></script>
+  <script src="/js/custom-utils.js"></script>
+  <script src="/js/custom-app.js"></script>
+</body>
+</html>

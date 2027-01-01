@@ -3,6 +3,7 @@
   "private": true,
   "description": "Little Metal Spaceships decal sheet builder",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
   }
 }
