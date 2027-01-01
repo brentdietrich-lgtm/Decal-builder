@@ -260,12 +260,28 @@
   }
 
   /* ---- Mode & Tab Switching ---- */
+  var templateInitialized = false;
   function setMode(mode) {
     state.mode = mode === "template" ? "template" : "upload";
+    var addedSample = false;
+    if (state.mode === "template" && !templateInitialized) {
+      templateInitialized = true;
+      if (!state.templateItems.length) {
+        var sample = makeTemplateItem({ style: "text", text: "SQUADRON 01", heightMm: 4, copies: 2 });
+        state.templateItems.push(sample);
+        state.selectedTemplateId = sample.id;
+        addedSample = true;
+      }
+    }
     $("mode-upload").setAttribute("aria-pressed", state.mode === "upload" ? "true" : "false");
     $("mode-template").setAttribute("aria-pressed", state.mode === "template" ? "true" : "false");
     $("section-upload").hidden = state.mode !== "upload";
-    $("section-template").hidden = state.mode !== "template";
+$("section-template").hidden = state.mode !== "template";
+    if (addedSample && state.builtinFont) {
+      renderTemplateList();
+      syncTemplateEditor();
+      rebuildAndRender();
+    }
     setTab("design");
   }
 
@@ -802,11 +818,13 @@
       var pl = page.placements[i];
       if (pl.type === "piece" && pl.piece) {
         parts.push(renderPathsGroup(pl.piece.paths, pl.x, pl.y));
-      } else if (pl.type === "image" && pl.image && pl.image.url) {
-        if (pl.rotated) {
-          parts.push('<g transform="translate(' + (pl.x + pl.w) + ' ' + pl.y + ') rotate(90)"><image x="0" y="0" width="' + pl.h + '" height="' + pl.w + '" href="' + esc(pl.image.url) + '" preserveAspectRatio="none"/></g>');
-        } else {
-          parts.push('<image x="' + pl.x + '" y="' + pl.y + '" width="' + pl.w + '" height="' + pl.h + '" href="' + esc(pl.image.url) + '" preserveAspectRatio="none"/>');
+      } else if (pl.type === "image" && pl.image) {
+        var art = state.uploadedItems.filter(function (it) { return it.id === pl.image.id; })[0];
+        var artUrl = art ? art.url : pl.image.url;
+        if (artUrl && pl.rotated) {
+          parts.push('<g transform="translate(' + (pl.x + pl.w) + ' ' + pl.y + ') rotate(90)"><image x="0" y="0" width="' + pl.h + '" height="' + pl.w + '" href="' + esc(artUrl) + '" preserveAspectRatio="none"/></g>');
+        } else if (artUrl) {
+          parts.push('<image x="' + pl.x + '" y="' + pl.y + '" width="' + pl.w + '" height="' + pl.h + '" href="' + esc(artUrl) + '" preserveAspectRatio="none"/>');
         }
       }
       if (pl.overflow || pl.overlap) {
@@ -1115,12 +1133,7 @@
   async function init() {
     try {
       await loadBuiltinFont();
-      // Seed one sample template marking so template mode is immediately live
-      var sample = makeTemplateItem({ style: "text", text: "SQUADRON 01", heightMm: 4, copies: 2 });
-      state.templateItems.push(sample);
-      state.selectedTemplateId = sample.id;
-
-      // Support ?mode=template or ?mode=upload query param for deep linking / testing
+      // Upload-only sheets start empty. Add a sample marking only when the customer opens templates.
       var qMode = new URLSearchParams(window.location.search).get("mode");
       setMode(qMode === "template" ? "template" : "upload");
 
