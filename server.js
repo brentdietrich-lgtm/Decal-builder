@@ -5,6 +5,7 @@ var https = require("https");
 var fs = require("fs");
 var path = require("path");
 var pdfDownloads = require("./pdf-download");
+var customOrders = require("./custom-order");
 
 // Single switch for the paid PDF download option. Off: color printing only.
 var PDF_DOWNLOAD_ENABLED = false;
@@ -370,7 +371,8 @@ function sendJson(res, status, obj) {
   res.end(body);
 }
 
-function readBody(req) {
+function readBody(req, maxBytes) {
+  var limit = maxBytes || MAX_BODY;
   return new Promise(function (resolve, reject) {
     var chunks = [];
     var size = 0;
@@ -378,7 +380,7 @@ function readBody(req) {
     req.on("data", function (chunk) {
       if (failed) return;
       size += chunk.length;
-      if (size > MAX_BODY) {
+      if (size > limit) {
         failed = true;
         var err = new Error("too-large");
         err.status = 413;
@@ -396,10 +398,12 @@ function readBody(req) {
 function safeFile(urlPath) {
   var pathname = decodeURIComponent(urlPath.split("?")[0]);
   if (pathname === "/") pathname = "/index.html";
+  else if (pathname === "/custom" || pathname === "/custom/") pathname = "/custom.html";
   if (pathname.indexOf("\0") >= 0) return null;
   var full = path.normalize(path.join(ROOT, pathname));
   if (full !== ROOT && full.indexOf(ROOT + path.sep) !== 0) return null;
-  if (path.basename(full) === "server.js" || path.basename(full) === "pdf-download.js") return null;
+  var base = path.basename(full);
+  if (base === "server.js" || base === "pdf-download.js" || base === "custom-order.js") return null;
   return full;
 }
 
@@ -460,6 +464,12 @@ function createServer(options) {
     var urlPath = (req.url || "/").split("?")[0];
     if (req.method === "POST" && urlPath === "/api/submit-order") {
       handleOrder(req, res, opts, hits).catch(function () {
+        if (!res.headersSent) sendJson(res, 500, { ok: false, error: "The order was not sent." });
+      });
+      return;
+    }
+    if (req.method === "POST" && urlPath === "/api/submit-custom-order") {
+      handleCustomOrder(req, res, opts, hits).catch(function () {
         if (!res.headersSent) sendJson(res, 500, { ok: false, error: "The order was not sent." });
       });
       return;
@@ -596,6 +606,73 @@ async function handleOrder(req, res, opts, hits) {
   });
 }
 
+async function handleCustomOrder(req, res, opts, hits) {
+  if (!allowRate(hits, clientIp(req))) {
+    sendJson(res, 429, { ok: false, error: "Too many orders from this network. Wait a few minutes and try again." });
+    return;
+  }
+  var raw;
+  try {
+    raw = await readBody(req, customOrders.MAX_CUSTOM_BODY);
+  } catch (err) {
+    var status = err && err.status === 413 ? 413 : 400;
+    sendJson(res, status, { ok: false, error: status === 413 ? "That order payload is too large to send. Reduce file sizes or remove extra images." : "The order could not be read." });
+    req.destroy();
+    return;
+  }
+  var parsed;
+  try { parsed = JSON.parse(raw.toString("utf8")); } catch (err) {
+    sendJson(res, 400, { ok: false, error: "The order could not be read." });
+    return;
+  }
+  var checked = customOrders.validateCustomOrder(parsed, decodePdf);
+  if (checked.error) {
+    sendJson(res, 400, { ok: false, error: checked.error });
+    return;
+  }
+  var orderRef = makeOrderRef();
+  checked.value.orderRef = orderRef;
+  var checkoutUrl = customOrders.buildCustomCheckoutUrl(checked.value, orderRef, opts.env);
+  if (!checkoutUrl) {
+    sendJson(res, 503, { ok: false, error: "Shopify checkout is not configured on the server yet. Nothing was sent and you have not been charged." });
+    return;
+  }
+  var apiKey = opts.apiKey != null ? opts.apiKey : process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    sendJson(res, 503, { ok: false, error: "Online ordering is not open yet because order email delivery (RESEND_API_KEY) is not configured on the server. Nothing was emailed and you have not been charged." });
+    return;
+  }
+  var from = opts.from || process.env.ORDER_FROM_EMAIL || "Little Metal Spaceships <onboarding@resend.dev>";
+  var mail = customOrders.buildCustomEmail(checked.value, {
+    to: TO,
+    pdfInfoFn: pdfInfo,
+    maxAttachmentBytes: opts.maxAttachmentBytes
+  });
+  var omitted = mail.omittedAttachments || [];
+  delete mail.omittedAttachments;
+  mail.from = from;
+  var mailUrl = opts.mailUrl || process.env.RESEND_API_URL || "https://api.resend.com/emails";
+  try {
+    var sent = await postJson(mailUrl, { Authorization: "Bearer " + apiKey }, mail);
+    if (sent.status < 200 || sent.status >= 300) {
+      console.error("Resend rejected the custom order", sent.status);
+      sendJson(res, 502, { ok: false, error: "The mail service did not accept the order. Nothing was sent. Try again in a moment." });
+      return;
+    }
+  } catch (err) {
+    console.error("Resend request failed");
+    sendJson(res, 502, { ok: false, error: "The mail service could not be reached. Nothing was sent. Try again in a moment." });
+    return;
+  }
+  sendJson(res, 200, {
+    ok: true,
+    orderRef: orderRef,
+    checkoutUrl: checkoutUrl,
+    omittedAttachments: omitted,
+    message: "Custom order " + orderRef + " sent. Taking you to Shopify checkout…"
+  });
+}
+
 function listen(port) {
   var server = createServer();
   var host = "0.0.0.0";
@@ -617,5 +694,9 @@ module.exports = {
   priceFromTier: priceFromTier,
   makeOrderRef: makeOrderRef,
   buildCheckoutUrl: buildCheckoutUrl,
+  customShopifyConfig: customOrders.customShopifyConfig,
+  buildCustomCheckoutUrl: customOrders.buildCustomCheckoutUrl,
+  validateCustomOrder: function (body) { return customOrders.validateCustomOrder(body, decodePdf); },
+  buildCustomEmail: function (input, opts) { return customOrders.buildCustomEmail(input, Object.assign({ to: TO, pdfInfoFn: pdfInfo }, opts || {})); },
   TO: TO
 };
