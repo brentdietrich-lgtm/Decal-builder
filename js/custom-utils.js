@@ -11,13 +11,48 @@
     maxItems: 20,                           // max uploaded art items per sheet
     maxTemplateItems: 30,                   // max template text/marking items
     maxQty: 40,                             // max copies per item (matches LMSPack)
-    minSizeMm: 1,
+    minSizeMm: 0.1,
     maxSizeMm: 279.4,                       // 11 in max sheet dimension
     minPngDpi: 300,
     criticalPngDpi: 150,
     minStrokeMm: 0.15,
     maxResendAttachmentBytes: 24 * 1024 * 1024 // 24 MB raw (~32 MB base64, safely under Resend 40 MB payload cap)
   };
+
+  // Scale presets: widths are millimeters. Default is the midpoint of each range.
+  // Edit this object to change the options shown by the Custom Decal Sheet tool.
+  var SCALE_PRESETS = {
+    defaultId: "custom",
+    custom: { id: "custom", label: "Custom size", description: "Choose your own size for each item." },
+    options: [
+      { id: "infantry", label: "Infantry", description: "28 mm tall figures", minWidthMm: 2, maxWidthMm: 3 },
+      { id: "heavy", label: "Heavy troops", description: "36 mm tall figures", minWidthMm: 3, maxWidthMm: 5 },
+      { id: "vehicles", label: "Light vehicles or mechs", description: "Light vehicles and mechs", minWidthMm: 5, maxWidthMm: 6, largestWidthMm: 20 },
+      { id: "small-aircraft", label: "Small-scale aircraft or fighters", description: "Small-scale aircraft and fighters", minWidthMm: 4, maxWidthMm: 4 },
+      { id: "large-aircraft", label: "Larger-scale aircraft", description: "Larger-scale aircraft", minWidthMm: 6, maxWidthMm: 10 }
+    ]
+  };
+
+  function scalePreset(id) {
+    for (var i = 0; i < SCALE_PRESETS.options.length; i++) {
+      var p = SCALE_PRESETS.options[i];
+      if (p.id === id) {
+        return Object.assign({}, p, {
+          defaultWidthMm: Math.round((p.minWidthMm + p.maxWidthMm) / 2 * 1000) / 1000,
+          rangeLabel: p.minWidthMm === p.maxWidthMm ? p.minWidthMm + " mm" : p.minWidthMm + "–" + p.maxWidthMm + " mm"
+        });
+      }
+    }
+    return Object.assign({}, SCALE_PRESETS.custom, { defaultWidthMm: null, rangeLabel: "" });
+  }
+
+  // Preserve the requested dimensions closely; the smaller dimension may be below 1 mm.
+  function sizedToWidth(aspectRatio, widthMm) {
+    var aspect = aspectRatio > 0 && isFinite(aspectRatio) ? aspectRatio : 1;
+    var w = Number(widthMm);
+    if (!isFinite(w) || w <= 0) return null;
+    return { widthMm: w, heightMm: w / aspect };
+  }
 
   function round1(n) {
     return Math.round(n * 10) / 10;
@@ -200,14 +235,30 @@
     if (typeof svgText !== "string" || !svgText) {
       return { minStrokeMm: null, thinCount: 0, warning: null };
     }
-    var vb = viewBox || extractSvgMetrics(svgText).viewBox;
-    var scale = 1;
+    var metrics = extractSvgMetrics(svgText);
+    var vb = viewBox || metrics.viewBox;
+    var rootAttrsMatch = /<svg\b([^>]*)>/i.exec(svgText);
+    var rootAttrs = rootAttrsMatch ? rootAttrsMatch[1] : "";
+    function rootAttr(name) {
+      var m = new RegExp("(?:^|\\s)" + name + "\\s*=\\s*(?:\"([^\"]+)\"|'([^']+)')", "i").exec(rootAttrs);
+      return m ? parseSvgLengthToMm(m[1] || m[2]) : null;
+    }
+    var naturalW = rootAttr("width");
+    var naturalH = rootAttr("height");
+    var scale = MM_PER_IN / 96;
     if (vb && vb.w > 0 && vb.h > 0 && targetWidthMm > 0 && targetHeightMm > 0) {
       scale = Math.min(targetWidthMm / vb.w, targetHeightMm / vb.h);
-    } else {
-      // Fallback: assume 96 DPI user units
-      scale = MM_PER_IN / 96;
+    } else if (naturalW && targetWidthMm > 0) {
+      scale = targetWidthMm / naturalW.mm * MM_PER_IN / 96;
+      if (naturalH && targetHeightMm > 0) scale = Math.min(scale, targetHeightMm / naturalH.mm * MM_PER_IN / 96);
     }
+
+    // SVG user units: absolute CSS lengths are absolute only in the source coordinate system.
+    var userToMm = scale;
+    var sourceMmPerUser = MM_PER_IN / 96;
+    if (vb && naturalW) sourceMmPerUser = naturalW.mm / vb.w;
+    else if (vb && naturalH) sourceMmPerUser = naturalH.mm / vb.h;
+    var absoluteScale = userToMm / sourceMmPerUser;
 
     var minStrokeMm = null;
     var thinCount = 0;
@@ -228,7 +279,13 @@
         var styleMatch = /stroke-width\s*:\s*([^;"']+)/i.exec(attrs);
         if (styleMatch) swRaw = styleMatch[1].trim();
       }
-      if (!swRaw) continue;
+      if (!swRaw) {
+        var strokeMatch = /(?:^|\s)stroke\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+        var styleStroke = /(?:^|[;\s"'])stroke\s*:\s*([^;"']+)/i.exec(attrs);
+        var strokeVal = styleStroke ? styleStroke[1].trim() : strokeMatch ? (strokeMatch[1] || strokeMatch[2] || "").trim() : "";
+        if (!strokeVal || strokeVal === "none" || strokeVal === "transparent") continue;
+        swRaw = "1";
+      }
 
       var numMatch = /^([0-9]*\.?[0-9]+)\s*(mm|cm|in|pt|pc|px|%)?$/i.exec(swRaw);
       if (!numMatch) continue;
@@ -236,11 +293,11 @@
       if (!isFinite(val) || val <= 0) continue;
       var unit = (numMatch[2] || "").toLowerCase();
       var mm;
-      if (unit === "mm") mm = val;
-      else if (unit === "cm") mm = val * 10;
-      else if (unit === "in") mm = val * MM_PER_IN;
-      else if (unit === "pt") mm = val * MM_PER_IN / 72;
-      else if (unit === "pc") mm = val * MM_PER_IN / 6;
+      if (unit === "mm") mm = val * absoluteScale;
+      else if (unit === "cm") mm = val * 10 * absoluteScale;
+      else if (unit === "in") mm = val * MM_PER_IN * absoluteScale;
+      else if (unit === "pt") mm = val * MM_PER_IN / 72 * absoluteScale;
+      else if (unit === "pc") mm = val * MM_PER_IN / 6 * absoluteScale;
       else if (unit === "%") mm = (val / 100) * Math.min(targetWidthMm, targetHeightMm);
       else mm = val * scale; // unitless or px in SVG user units
 
@@ -250,11 +307,11 @@
 
     var warning = null;
     if (minStrokeMm !== null && minStrokeMm < CUSTOM_LIMITS.minStrokeMm) {
-      warning = "Very thin SVG stroke (" + round2(minStrokeMm) + " mm). Strokes under " +
+      warning = "Very thin SVG stroke (" + (Math.round(minStrokeMm * 1000) / 1000) + " mm). Strokes under " +
         CUSTOM_LIMITS.minStrokeMm + " mm may not print cleanly — increase size or thicken lines.";
     }
     return {
-      minStrokeMm: minStrokeMm !== null ? round2(minStrokeMm) : null,
+      minStrokeMm: minStrokeMm !== null ? Math.round(minStrokeMm * 1000) / 1000 : null,
       thinCount: thinCount,
       warning: warning
     };
@@ -295,39 +352,30 @@
   }
 
   function resizeWithAspect(opts) {
-    var aspect = opts && opts.aspectRatio > 0 ? Number(opts.aspectRatio) : 1;
-    var minMm = opts && opts.minMm > 0 ? Number(opts.minMm) : CUSTOM_LIMITS.minSizeMm;
-    var maxW = opts && opts.maxWidthMm > 0 ? Number(opts.maxWidthMm) : CUSTOM_LIMITS.maxSizeMm;
-    var maxH = opts && opts.maxHeightMm > 0 ? Number(opts.maxHeightMm) : CUSTOM_LIMITS.maxSizeMm;
-    var changed = opts && opts.changed === "height" ? "height" : "width";
-    var raw = Number(opts && opts.value);
+    opts = opts || {};
+    var aspect = opts.aspectRatio > 0 ? Number(opts.aspectRatio) : 1;
+    var minMm = opts.minMm > 0 ? Number(opts.minMm) : CUSTOM_LIMITS.minSizeMm;
+    var maxW = opts.maxWidthMm > 0 ? Number(opts.maxWidthMm) : CUSTOM_LIMITS.maxSizeMm;
+    var maxH = opts.maxHeightMm > 0 ? Number(opts.maxHeightMm) : CUSTOM_LIMITS.maxSizeMm;
+    var changed = opts.changed === "height" ? "height" : "width";
+    var raw = Number(opts.value);
     if (!isFinite(raw) || raw <= 0) raw = minMm;
 
-    var w, h;
-    if (changed === "width") {
-      w = clamp(raw, minMm, maxW);
-      h = w / aspect;
-      if (h > maxH) {
-        h = maxH;
-        w = h * aspect;
-      } else if (h < minMm) {
-        h = minMm;
-        w = Math.min(maxW, h * aspect);
-      }
-    } else {
-      h = clamp(raw, minMm, maxH);
-      w = h * aspect;
-      if (w > maxW) {
-        w = maxW;
-        h = w / aspect;
-      } else if (w < minMm) {
-        w = minMm;
-        h = Math.min(maxH, w / aspect);
-      }
-    }
+    var w = changed === "width" ? raw : raw * aspect;
+    var h = changed === "width" ? raw / aspect : raw;
+
+    // Apply one scale factor so every limit keeps the original proportions.
+    var minFactor = 1;
+    if (w < minMm || h < minMm) minFactor = Math.max(minMm / w, minMm / h);
+    w *= minFactor;
+    h *= minFactor;
+    var maxFactor = Math.min(1, maxW / w, maxH / h);
+    w *= maxFactor;
+    h *= maxFactor;
+
     return {
-      widthMm: round1(w),
-      heightMm: round1(h)
+      widthMm: Math.round(w * 1000000) / 1000000,
+      heightMm: Math.round(h * 1000000) / 1000000
     };
   }
 
@@ -407,6 +455,9 @@
 
   var api = {
     CUSTOM_LIMITS: CUSTOM_LIMITS,
+    SCALE_PRESETS: SCALE_PRESETS,
+    scalePreset: scalePreset,
+    sizedToWidth: sizedToWidth,
     sanitizeSvg: sanitizeSvg,
     analyzeSvgStrokes: analyzeSvgStrokes,
     analyzePngResolution: analyzePngResolution,

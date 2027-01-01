@@ -81,7 +81,7 @@ function itemSummary(order) {
   }
   if (order.templateItems && order.templateItems.length) {
     order.templateItems.forEach(function (it) {
-      bits.push(it.text + " (" + it.heightMm + "mm x" + it.copies + ")");
+      bits.push(it.text + " (" + (it.widthMm ? it.widthMm + "mm wide x " : "") + it.heightMm + "mm x" + it.copies + ")");
     });
   }
   var text = bits.join(", ") || "custom decal sheet";
@@ -207,6 +207,7 @@ function validateCustomOrder(body, decodePdfFn) {
     return {
       text: oneLine(it.text, 120) || "(marking)",
       style: oneLine(it.style, 40) || "text",
+      widthMm: Number(it.widthMm) > 0 ? round2(Number(it.widthMm)) : 0,
       heightMm: Number(it.heightMm) > 0 ? round2(Number(it.heightMm)) : 0,
       copies: Math.max(1, Math.min(customUtils.CUSTOM_LIMITS.maxQty, Math.round(Number(it.copies) || 1))),
       color: oneLine(it.color, 20) || "#141414",
@@ -329,7 +330,7 @@ function buildCustomEmail(input, opts) {
     lines.push("");
     lines.push("Uploaded artwork (" + order.uploadedItems.length + "):");
     order.uploadedItems.forEach(function (it) {
-      var line = "- " + it.name + " [" + it.format + "] — " + it.widthMm + " × " + it.heightMm + " mm, qty " + it.qty;
+      var line = "- " + it.name + " [" + it.format + "] — " + it.widthMm + " × " + (it.widthMm ? it.widthMm + " × " : "") + it.heightMm + " mm, qty " + it.qty;
       if (it.warnings && it.warnings.length) line += " | Warnings: " + it.warnings.join("; ");
       lines.push(line);
     });
