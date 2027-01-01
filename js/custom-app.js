@@ -23,6 +23,7 @@
     selectedTemplateId: null,
     builtinFont: null,
     customFont: null, // { font, name, filename, base64, bytes }
+    scaleId: Custom.scalePreset(Custom.SCALE_PRESETS.defaultId).id,
     presetId: "4x6",
     landscape: false,
     customW: 8,
@@ -86,17 +87,28 @@
     return state.customFont ? state.customFont.name : "Liberation Sans (built-in)";
   }
 
+  function fmt(n) {
+    return String(Math.round(Number(n) * 1000) / 1000);
+  }
+
+  function presetWidth() {
+    return Custom.scalePreset(state.scaleId).defaultWidthMm;
+  }
+
   function makeTemplateItem(overrides) {
-    return Object.assign({
+    var width = presetWidth();
+    var item = Object.assign({
       id: uid(),
       style: "text",
-      text: "SQUADRON 01",
+      text: width ? "01" : "SQUADRON 01",
       heightMm: 4,
+      widthMm: width || null,
       copies: 2,
       orientation: "horizontal",
       ink: "black",
       inkHex: "#141414"
     }, overrides || {});
+    return item;
   }
 
   function selectedTemplate() {
@@ -179,14 +191,14 @@
     ];
   }
 
-  function buildTemplatePieces(item, font) {
-    var hMm = Math.max(1, Math.min(40, num(item.heightMm, 4)));
+  function buildBaseTemplatePieces(item, font, proportional) {
+    var hMm = proportional ? 1 : Math.max(1, Math.min(40, num(item.heightMm, 4)));
     var copies = Math.max(1, Math.min(Custom.CUSTOM_LIMITS.maxQty, Math.round(num(item.copies, 1))));
     var color = item.ink === "custom" ? (item.inkHex || "#141414") : ((INKS.filter(function (k) { return k.id === item.ink; })[0] || INKS[0]).hex);
     var paths = [];
 
     if (item.style === "stripe") {
-      var barW = Math.round(hMm * 6 * 100) / 100;
+      var barW = proportional ? hMm * 6 : Math.round(hMm * 6 * 100) / 100;
       paths.push({ cmds: rectCmds(0, 0, barW, hMm), fill: color });
     } else {
       var text = String(item.text || "").trim();
@@ -206,12 +218,12 @@
       var th = box.maxY - box.minY;
 
       if (item.style === "outline") {
-        var sw = Math.max(0.18, Math.round(hMm * 0.07 * 100) / 100);
+        var sw = proportional ? hMm * 0.12 : Math.max(0.18, Math.round(hMm * 0.07 * 100) / 100);
         paths.push({ cmds: shifted, fill: color, stroke: color, strokeWidth: sw, outlineOnly: true });
       } else if (item.style === "badge") {
-        var padX = Math.max(1, hMm * 0.45);
-        var padY = Math.max(0.7, hMm * 0.3);
-        var borderW = Math.max(0.25, hMm * 0.09);
+        var padX = proportional ? hMm * 0.45 : Math.max(1, hMm * 0.45);
+        var padY = proportional ? hMm * 0.3 : Math.max(0.7, hMm * 0.3);
+        var borderW = proportional ? hMm * 0.12 : Math.max(0.25, hMm * 0.09);
         var innerText = translateCmds(shifted, padX, padY);
         paths.push({ cmds: rectCmds(0, 0, tw + padX * 2, th + padY * 2), fill: color, stroke: color, strokeWidth: borderW, outlineOnly: true });
         paths.push({ cmds: innerText, fill: color });
@@ -238,6 +250,14 @@
       return Object.assign({}, p, { cmds: translateCmds(p.cmds, pad - minX, pad - minY) });
     });
 
+    if (proportional) {
+      normPaths = paths.map(function (p) {
+        return Object.assign({}, p, { cmds: translateCmds(p.cmds, -minX, -minY) });
+      });
+      w = maxX - minX;
+      h = maxY - minY;
+    }
+
     if (item.orientation === "sideways") {
       normPaths = normPaths.map(function (p) {
         return Object.assign({}, p, { cmds: rotate90Cmds(p.cmds, h) });
@@ -259,6 +279,113 @@
     return pieces;
   }
 
+  function buildTemplatePieces(item, font) {
+    if (!(item.widthMm > 0)) return buildBaseTemplatePieces(item, font, false);
+    var baseItem = Object.assign({}, item, { copies: 1 });
+    var base = buildBaseTemplatePieces(baseItem, font, true)[0];
+    if (!base) return [];
+
+    // Include half of each stroke so the printed marking has the requested width.
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    base.paths.forEach(function (p) {
+      var b = Geo.boundsOf(p.cmds);
+      if (b.empty) return;
+      var half = p.stroke && p.strokeWidth > 0 ? p.strokeWidth / 2 : 0;
+      minX = Math.min(minX, b.minX - half);
+      minY = Math.min(minY, b.minY - half);
+      maxX = Math.max(maxX, b.maxX + half);
+      maxY = Math.max(maxY, b.maxY + half);
+    });
+    var bw = maxX - minX, bh = maxY - minY;
+    if (!(bw > 0) || !(bh > 0)) return [];
+    var sideways = item.orientation === "sideways";
+    var scale = item.widthMm / (sideways ? bh : bw);
+    var paths = base.paths.map(function (p) {
+      var copy = Object.assign({}, p);
+      copy.cmds = p.cmds.map(function (c) {
+        if (c[0] === "Z") return ["Z"];
+        var out = [c[0]];
+        for (var i = 1; i < c.length; i += 2) {
+          out.push((c[i] - minX) * scale, (c[i + 1] - minY) * scale);
+        }
+        return out;
+      });
+      if (p.strokeWidth > 0) copy.strokeWidth = p.strokeWidth * scale;
+      return copy;
+    });
+    item.sourceHeightMm = scale; // Base geometry uses a 1 mm letter height or stripe thickness.
+    var copies = Math.max(1, Math.min(Custom.CUSTOM_LIMITS.maxQty, Math.round(num(item.copies, 1))));
+    var pieces = [];
+    for (var c = 0; c < copies; c++) {
+      pieces.push({
+        id: item.id + ":" + c,
+        kind: base.kind,
+        label: (item.style === "stripe" ? "Stripe bar" : item.text) + (copies > 1 ? " (" + (c + 1) + ")" : ""),
+        w: sideways ? item.widthMm * bw / bh : item.widthMm,
+        h: sideways ? item.widthMm : item.widthMm * bh / bw,
+        paths: paths
+      });
+    }
+    return pieces;
+  }
+
+  function templateDimensions(item) {
+    var p = buildTemplatePieces(item, activeFont())[0];
+    if (!p) return null;
+    return item.orientation === "sideways" ? { w: p.h, h: p.w } : { w: p.w, h: p.h };
+  }
+
+  /* ---- Scale presets ---- */
+  function renderScalePreset() {
+    var p = Custom.scalePreset(state.scaleId);
+    $("scale-preset").value = p.id;
+    $("scale-preset-info").textContent = p.defaultWidthMm
+      ? (p.rangeLabel === fmt(p.defaultWidthMm) + " mm"
+          ? "Recommended width: " + p.rangeLabel + "."
+          : "Recommended width: " + p.rangeLabel + ". Default: " + fmt(p.defaultWidthMm) + " mm.") + (p.largestWidthMm ? " Largest pieces can be up to about " + fmt(p.largestWidthMm) + " mm wide." : "") + " You can type any size."
+      : "New artwork uses its default size, and new markings use 4 mm lettering. You can type any size for each item.";
+  }
+
+  function hasItems() {
+    return state.uploadedItems.length + state.templateItems.length > 0;
+  }
+
+  function syncScaleChoice() {
+    renderScalePreset();
+    var p = Custom.scalePreset(state.scaleId);
+    var choose = !!p.defaultWidthMm && hasItems();
+    $("scale-change").hidden = !choose;
+    if (choose) {
+      $("scale-change-text").textContent = "New items will be " + fmt(p.defaultWidthMm) + " mm wide. Existing items keep their current sizes unless you apply this width to all.";
+    }
+  }
+
+  function setUploadDefault(item) {
+    var width = presetWidth();
+    if (!width) return;
+    var size = Custom.sizedToWidth(item.aspectRatio, width);
+    item.widthMm = size.widthMm;
+    item.heightMm = size.heightMm;
+  }
+
+  function applyScaleToAll() {
+    var width = presetWidth();
+    if (!width) return;
+    state.uploadedItems.forEach(function (item) {
+      var size = Custom.sizedToWidth(item.aspectRatio, width);
+      item.widthMm = size.widthMm;
+      item.heightMm = size.heightMm;
+      refreshItemWarnings(item);
+    });
+    state.templateItems.forEach(function (item) { item.widthMm = width; });
+    $("scale-change").hidden = true;
+    $("scale-apply-status").textContent = "Applied " + fmt(width) + " mm width to all items.";
+    renderUploadList();
+    renderTemplateList();
+    syncTemplateEditor();
+    rebuildAndRender();
+  }
+
   /* ---- Mode & Tab Switching ---- */
   var templateInitialized = false;
   function setMode(mode) {
@@ -267,7 +394,7 @@
     if (state.mode === "template" && !templateInitialized) {
       templateInitialized = true;
       if (!state.templateItems.length) {
-        var sample = makeTemplateItem({ style: "text", text: "SQUADRON 01", heightMm: 4, copies: 2 });
+        var sample = makeTemplateItem({ style: "text", copies: 2 });
         state.templateItems.push(sample);
         state.selectedTemplateId = sample.id;
         addedSample = true;
@@ -376,6 +503,7 @@ $("section-template").hidden = state.mode !== "template";
             pngBytes: null,
             warnings: []
           };
+          setUploadDefault(item);
           refreshItemWarnings(item);
           state.uploadedItems.push(item);
         } else {
@@ -416,6 +544,7 @@ $("section-template").hidden = state.mode !== "template";
             pngBytes: pngBytes,
             warnings: []
           };
+          setUploadDefault(pngItem);
           refreshItemWarnings(pngItem);
           state.uploadedItems.push(pngItem);
         }
@@ -464,9 +593,9 @@ $("section-template").hidden = state.mode !== "template";
             '<button type="button" class="ghost" data-remove-art="' + esc(it.id) + '" aria-label="Remove ' + esc(it.name) + '">Remove</button>' +
           '</div>' +
           '<div class="art-dims">' +
-            '<label class="field"><span>Width (mm)</span><input type="number" min="1" max="' + maxW.toFixed(1) + '" step="0.5" data-art-w="' + esc(it.id) + '" value="' + it.widthMm + '"></label>' +
+            '<label class="field"><span>Width (mm)</span><input type="number" min="0.1" max="' + maxW.toFixed(1) + '" step="0.1" data-art-w="' + esc(it.id) + '" value="' + fmt(it.widthMm) + '"></label>' +
             '<div class="lock-pill" title="Aspect ratio locked">Locked</div>' +
-            '<label class="field"><span>Height (mm)</span><input type="number" min="1" max="' + maxH.toFixed(1) + '" step="0.5" data-art-h="' + esc(it.id) + '" value="' + it.heightMm + '"></label>' +
+            '<label class="field"><span>Height (mm)</span><input type="number" min="0.1" max="' + maxH.toFixed(1) + '" step="0.1" data-art-h="' + esc(it.id) + '" value="' + fmt(it.heightMm) + '"></label>' +
             '<label class="field"><span>Copies</span><input type="number" min="1" max="' + Custom.CUSTOM_LIMITS.maxQty + '" step="1" data-art-qty="' + esc(it.id) + '" value="' + it.qty + '"></label>' +
           '</div>' +
           warnHtml +
@@ -555,7 +684,7 @@ $("section-template").hidden = state.mode !== "template";
       var label = it.style === "stripe" ? "Accent stripe bar" : (it.text || "(empty)");
       return (
         '<div class="ship-row' + (sel ? " is-selected" : "") + '" data-tpl-select="' + esc(it.id) + '">' +
-          '<div><strong>' + esc(label) + '</strong><div class="quiet" style="font-size:12px">' + esc(it.style) + ' · ' + it.heightMm + ' mm · ×' + it.copies + '</div></div>' +
+          '<div><strong>' + esc(label) + '</strong><div class="quiet" style="font-size:12px">' + esc(shapeLabel(it.style)) + ' · ' + esc(templateSizeLabel(it)) + ' · ×' + it.copies + '</div></div>' +
           '<button type="button" class="ghost" data-tpl-remove="' + esc(it.id) + '">Remove</button>' +
         '</div>'
       );
@@ -617,14 +746,61 @@ $("section-template").hidden = state.mode !== "template";
     }
   }
 
+  function shapeLabel(style) {
+    var options = $("tpl-style").options;
+    for (var i = 0; i < options.length; i++) {
+      if (options[i].value === style) return options[i].textContent;
+    }
+    return style;
+  }
+
+  function templateSizeLabel(item) {
+    var d = templateDimensions(item);
+    return d ? fmt(d.w) + " × " + fmt(d.h) + " mm" : "—";
+  }
+
+  function templateWarnings(item) {
+    var p = buildTemplatePieces(item, activeFont())[0];
+    if (!p) return [];
+    var min = Infinity;
+    p.paths.forEach(function (path) {
+      if (path.stroke && path.strokeWidth > 0) min = Math.min(min, path.strokeWidth);
+    });
+    var warnings = [];
+    if (min < Custom.CUSTOM_LIMITS.minStrokeMm) {
+      warnings.push("Very thin line (" + fmt(min) + " mm). Lines under " + Custom.CUSTOM_LIMITS.minStrokeMm + " mm may not print cleanly — increase size or use filled text.");
+    }
+    var letter = item.widthMm > 0 ? item.sourceHeightMm : item.heightMm;
+    if (item.style !== "stripe" && letter < 0.8) {
+      warnings.push("Small lettering at " + templateSizeLabel(item) + ". Letters are " + fmt(letter) + " mm tall and may be hard to read — use shorter text or increase the width.");
+    }
+    return warnings;
+  }
+
+  function syncTemplateSize() {
+    var item = selectedTemplate();
+    if (!item) return;
+    var d = templateDimensions(item);
+    $("tpl-width").value = d ? fmt(d.w) : (item.widthMm || "");
+    $("tpl-height-label").textContent = item.style === "stripe" ? "Stripe thickness (mm)" : "Letter height (mm)";
+    $("tpl-height").value = fmt(item.widthMm > 0 && d ? item.sourceHeightMm : item.heightMm);
+    $("tpl-height").min = item.widthMm > 0 ? "0.01" : "1";
+    $("tpl-height").step = item.widthMm > 0 ? "0.01" : "0.1";
+    var warnings = templateWarnings(item);
+    $("tpl-size-note").textContent = d
+      ? "Printed size: " + fmt(d.w) + " × " + fmt(d.h) + " mm. Proportions stay locked." + (item.orientation === "sideways" ? " Width is measured along the text before turning it sideways." : "")
+      : "";
+    $("tpl-size-warning").hidden = !warnings.length;
+    $("tpl-size-warning").textContent = warnings.join(" ");
+  }
+
   function syncTemplateEditor() {
     var item = selectedTemplate();
     if (!item) return;
     $("tpl-style").value = item.style;
     $("tpl-text").value = item.text;
     $("tpl-text-field").hidden = item.style === "stripe";
-    $("tpl-height-label").textContent = item.style === "stripe" ? "Stripe thickness (mm)" : "Letter height (mm)";
-    $("tpl-height").value = item.heightMm;
+    syncTemplateSize();
     $("tpl-copies").value = item.copies;
     $("tpl-orientation").value = item.orientation;
     renderInkSwatches();
@@ -653,6 +829,7 @@ $("section-template").hidden = state.mode !== "template";
       $("font-active-name").textContent = fontLabel + " (uploaded)";
       $("font-reset").hidden = false;
       status.textContent = "Loaded " + file.name + ". It will be used on your sheet and attached to your order.";
+      renderTemplateList();
       rebuildAndRender();
     } catch (err) {
       status.textContent = "Could not parse font file. Upload a valid .ttf or .otf font.";
@@ -699,9 +876,18 @@ $("section-template").hidden = state.mode !== "template";
     var sheet = Geo.resolveSheet(sheetSpec());
     state.sheet = sheet;
     var font = activeFont();
+    syncTemplateSize();
     var tplBuilt = state.templateItems.map(function (it) {
       return { id: it.id, label: it.text || it.style, pieces: buildTemplatePieces(it, font) };
     });
+    if (!state.cutManuallySet) {
+      var sizes = [];
+      tplBuilt.forEach(function (b) { b.pieces.forEach(function (p) { sizes.push(Math.max(p.w, p.h)); }); });
+      state.uploadedItems.forEach(function (it) { sizes.push(Math.max(it.widthMm, it.heightMm)); });
+      var small = sizes.length > 0 && sizes.every(function (n) { return n <= 12; });
+      state.cut = small ? 0.75 : 1.5;
+      $("cut-margin").value = state.cut;
+    }
     var packed = Custom.packCustomSheet({
       packLib: Pack,
       templateItems: tplBuilt,
@@ -732,6 +918,11 @@ $("section-template").hidden = state.mode !== "template";
         if (w.level !== "info") msgs.push(it.name + ": " + w.text);
       });
     });
+    state.templateItems.forEach(function (it) {
+      templateWarnings(it).forEach(function (w) {
+        msgs.push((it.style === "stripe" ? "Accent stripe bar" : it.text) + ": " + w);
+      });
+    });
     var box = $("warnings");
     if (!msgs.length) {
       box.innerHTML = "";
@@ -758,9 +949,9 @@ $("section-template").hidden = state.mode !== "template";
         if (pl.y + pl.h > maxY) maxY = pl.y + pl.h;
       });
       if (isFinite(minX)) {
-        var bw = Math.max(20, (maxX - minX) + 12);
-        var bh = Math.max(20, (maxY - minY) + 12);
-        return Math.min(8, Math.max(1.2, Math.min(availW / bw, availH / bh)));
+        var bw = Math.max(6, (maxX - minX) + 4);
+        var bh = Math.max(6, (maxY - minY) + 4);
+        return Math.min(40, Math.max(1.2, Math.min(availW / bw, availH / bh)));
       }
     }
     return Math.min(6, Math.max(0.8, Math.min(availW / page.wMm, availH / page.hMm)));
@@ -924,7 +1115,8 @@ $("section-template").hidden = state.mode !== "template";
             return {
               text: it.style === "stripe" ? "Accent stripe bar" : it.text,
               style: it.style,
-              heightMm: it.heightMm,
+              widthMm: templateDimensions(it) ? templateDimensions(it).w : it.widthMm,
+              heightMm: templateDimensions(it) ? templateDimensions(it).h : it.heightMm,
               copies: it.copies,
               color: it.ink === "custom" ? it.inkHex : it.ink,
               fontName: activeFontName()
@@ -997,7 +1189,8 @@ $("section-template").hidden = state.mode !== "template";
     // Template controls
     $("add-template").addEventListener("click", function () {
       if (state.templateItems.length >= Custom.CUSTOM_LIMITS.maxTemplateItems) return;
-      var item = makeTemplateItem({ text: "LABEL " + (state.templateItems.length + 1) });
+      var n = state.templateItems.length + 1;
+      var item = makeTemplateItem({ text: presetWidth() ? (n < 10 ? "0" + n : String(n)) : "LABEL " + n });
       state.templateItems.push(item);
       state.selectedTemplateId = item.id;
       renderTemplateList();
@@ -1026,13 +1219,43 @@ $("section-template").hidden = state.mode !== "template";
       renderTemplateList();
       rebuildAndRender();
     });
+    $("tpl-width").addEventListener("change", function () {
+      var item = selectedTemplate();
+      if (!item) return;
+      var d = templateDimensions(item);
+      var value = Number($("tpl-width").value);
+      if (isFinite(value) && value > 0) item.widthMm = Math.max(0.1, Math.min(Custom.CUSTOM_LIMITS.maxSizeMm, value));
+      else if (d && item.widthMm == null) { /* keep current size */ }
+      syncTemplateSize();
+      renderTemplateList();
+      rebuildAndRender();
+    });
     $("tpl-height").addEventListener("change", function () {
       var item = selectedTemplate();
       if (!item) return;
-      item.heightMm = Math.max(1, Math.min(40, num($("tpl-height").value, 4)));
-      $("tpl-height").value = item.heightMm;
+      var value = Number($("tpl-height").value);
+      if (isFinite(value) && value > 0) {
+        if (item.widthMm > 0) {
+          templateDimensions(item);
+          var current = item.sourceHeightMm;
+          if (current > 0) item.widthMm = Math.max(0.1, Math.min(Custom.CUSTOM_LIMITS.maxSizeMm, item.widthMm * value / current));
+        } else {
+          item.heightMm = Math.max(1, Math.min(40, value));
+        }
+      }
+      syncTemplateSize();
       renderTemplateList();
       rebuildAndRender();
+    });
+    $("scale-preset").addEventListener("change", function () {
+      state.scaleId = Custom.scalePreset($("scale-preset").value).id;
+      $("scale-apply-status").textContent = "";
+      syncScaleChoice();
+    });
+    $("scale-apply-all").addEventListener("click", applyScaleToAll);
+    $("scale-new-only").addEventListener("click", function () {
+      $("scale-change").hidden = true;
+      $("scale-apply-status").textContent = "Only new items will use this preset. Existing items are unchanged.";
     });
     $("tpl-copies").addEventListener("change", function () {
       var item = selectedTemplate();
@@ -1061,6 +1284,7 @@ $("section-template").hidden = state.mode !== "template";
       $("font-active-name").textContent = "Liberation Sans (built-in)";
       $("font-reset").hidden = true;
       $("font-status").textContent = "Switched back to built-in Liberation Sans.";
+      renderTemplateList();
       rebuildAndRender();
     });
 
@@ -1072,6 +1296,7 @@ $("section-template").hidden = state.mode !== "template";
       rebuildAndRender();
     });
     $("cut-margin").addEventListener("change", function () {
+      state.cutManuallySet = true;
       state.cut = Math.max(0, Math.min(10, num($("cut-margin").value, 1.5)));
       rebuildAndRender();
     });
@@ -1137,6 +1362,12 @@ $("section-template").hidden = state.mode !== "template";
       var qMode = new URLSearchParams(window.location.search).get("mode");
       setMode(qMode === "template" ? "template" : "upload");
 
+      var scaleSelect = $("scale-preset");
+      scaleSelect.innerHTML = Custom.SCALE_PRESETS.options.map(function (o) {
+        var p = Custom.scalePreset(o.id);
+        return '<option value="' + esc(p.id) + '">' + esc(p.label + (p.id === "infantry" || p.id === "heavy" ? " — " + p.description : "") + " (" + p.rangeLabel + (p.largestWidthMm ? "; large up to " + p.largestWidthMm + " mm" : "") + ")") + '</option>';
+      }).join("") + '<option value="' + esc(Custom.SCALE_PRESETS.custom.id) + '">' + esc(Custom.SCALE_PRESETS.custom.label) + '</option>';
+      renderScalePreset();
       bind();
       renderPresets();
       renderUploadList();

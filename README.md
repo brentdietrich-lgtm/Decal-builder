@@ -106,7 +106,10 @@ A separate custom decal sheet builder is served at `/custom` for non-Trek custom
 - **Fonts:** bundled Liberation Sans (built-in sans-serif) plus customer `.ttf` / `.otf` font upload (up to 2 MB).
 - **Rights confirmation:** required checkbox confirming ownership/permission to print uploaded artwork and fonts, enforced on both client and server.
 
-### Pricing & Shopify Variant Environment Variables
+### Scale presets
+The custom tool has a scale preset picker for infantry, heavy troops, light vehicles or mechs, and small- and larger-scale aircraft. Each preset sets the default width of new template markings and uploaded artwork to the midpoint of its recommended range. Customers can type any size while keeping proportions locked. Changing the preset affects new items; **Apply to all items** also resizes existing items. **Custom size** keeps the previous default sizing. The existing text and marking styles remain available under **Shape**. Edit `SCALE_PRESETS` in `js/custom-utils.js` to change the presets.
+
+
 Sheet sizes and prices match the Trek builder: Quarter ($10.95), Half ($19.95), Full ($29.95).
 
 Optional environment variables for a separate Shopify product (defaulting to the Trek variant IDs if unset):
